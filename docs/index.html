@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#F6F1FF">
-<title>몽실별 펫</title>
+<title>꿈돌이 퇴근 알리미</title>
 <style>
   :root { --bg:#F6F1FF; --ink:#3B3355; --sub:#8A82A8; --primary:#7C5CFF; --soft:#EEE8FF; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -39,20 +39,34 @@
   .seg button { flex:1; border:0; border-radius:12px; padding:10px; font:inherit; font-size:14px; background:var(--soft); color:var(--primary); cursor:pointer; }
   .seg button.on { background:var(--primary); color:#fff; }
   #tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
-  .tile { border:2px solid transparent; background:#F7F5FB; border-radius:16px; padding:6px 2px 8px; cursor:pointer; text-align:center; font:inherit; color:var(--ink); }
+  .unused-tile { border:2px solid transparent; background:#F7F5FB; border-radius:16px; padding:6px 2px 8px; cursor:pointer; text-align:center; font:inherit; color:var(--ink); }
   .tile.on { background:var(--soft); border-color:var(--primary); }
-  .tile canvas { display:block; margin:0 auto; pointer-events:none; }
-  .tile .plus { display:flex; align-items:center; justify-content:center; font-size:34px; color:var(--primary); }
-  .tile .nm { font-size:13px; margin-top:2px; }
+  .unused-tile canvas { display:block; margin:0 auto; pointer-events:none; }
+  .unused-tile .plus { display:flex; align-items:center; justify-content:center; font-size:34px; color:var(--primary); }
+  .unused-tile .nm { font-size:13px; margin-top:2px; }
   #msg { font-size:12px; color:var(--primary); min-height:16px; margin-top:6px; }
   #file { display:none; }
+  [hidden] { display:none !important; }
+  #cloudUrl { width:100%; font:inherit; font-size:14px; border:2px solid var(--soft); border-radius:12px; padding:10px 12px; margin-top:6px; color:var(--ink); }
+  #cloudMsg { font-size:12px; color:var(--primary); margin-top:6px; min-height:16px; word-break:break-all; }
+  .crow { background:#F7F5FB; border-radius:16px; padding:8px 10px 10px; margin-top:10px; }
+  .ctop { display:flex; align-items:center; gap:8px; }
+  .cprev { width:75px; min-height:89px; flex:none; display:flex; align-items:center; justify-content:center; color:var(--sub); font-size:24px; }
+  .cprev canvas { display:block; position:static; }
+  .cinfo { flex:1; min-width:0; }
+  .cname { border:0; background:none; font:inherit; font-size:16px; font-weight:700; color:var(--ink); padding:0; cursor:pointer; text-align:left; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cinput { font:inherit; font-size:16px; font-weight:700; width:100%; border:2px solid var(--primary); border-radius:10px; padding:4px 8px; color:var(--ink); }
+  .csub { font-size:12px; color:var(--sub); }
+  .cbtns { display:flex; gap:8px; margin-top:8px; }
+  .cbtns button { flex:1; border:0; border-radius:12px; padding:10px; font:inherit; font-weight:700; font-size:14px; background:var(--soft); color:var(--primary); cursor:pointer; }
+  .cbtns button.del { color:#D64545; }
   .foot { text-align:center; color:var(--sub); font-size:12px; margin-top:18px; line-height:1.6; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div><h1>몽실별 펫</h1><div class="tag">화면 위에서 함께 일하고, 졸고, 놀아주는 작은 친구들</div></div>
+    <div><h1>꿈돌이 퇴근 알리미</h1><div class="tag">화면 위에서 함께 일하고, 졸고, 놀아주는 작은 친구들</div></div>
     <div id="chip">…</div>
   </header>
 
@@ -60,26 +74,23 @@
   <div class="hint">캐릭터를 끌어서 옮기고, 눌러서 놀아 주세요. 5번 연속으로 누르면 화내요!</div>
 
   <div class="card">
-    <h2>캐릭터 고르기</h2>
-    <p>눌러서 함께할 친구를 고르세요. 여러 명도 좋아요.</p>
-    <div id="tiles"></div>
+    <h2>캐릭터 관리</h2>
+    <p>캐릭터는 몇 명이든 추가할 수 있고, 이름·사진을 바꾸거나 지울 수 있어요. 기본 캐릭터도 마찬가지예요. 사진은 이 브라우저 안에서만 처리돼요.</p>
+    <div id="charList"></div>
+    <label class="btn" for="file" id="addBtn">＋ 새 캐릭터 만들기 (사진 고르기)</label>
+    <button class="btn sec" id="restoreBtn" type="button" hidden>기본 캐릭터 되돌리기</button>
+    <input type="file" id="file" accept="image/*">
+    <div id="msg"></div>
   </div>
 
   <div class="card">
-    <h2>내 캐릭터 만들기</h2>
-    <p>내 사진이나 그림을 고르면 배경을 지우고 캐릭터로 만들어 줘요. 사진은 이 브라우저 안에서만 처리되고 밖으로 나가지 않아요.</p>
-    <label class="btn" for="file" id="pickBtn">사진 고르기</label>
-    <input type="file" id="file" accept="image/*">
-    <div id="customCtl" hidden>
-      <div class="row"><span>배경 자동 제거</span><label class="sw"><input type="checkbox" id="removeBg"><span></span></label></div>
-      <div id="strWrap">
-        <div class="row" style="padding-bottom:0"><span>제거 강도</span><span class="val" id="strVal"></span></div>
-        <input type="range" id="strength" min="1" max="100">
-        <p>배경이 남으면 강도를 올리고, 캐릭터가 깎이면 내려 보세요.</p>
-      </div>
-      <button class="btn sec" id="delCustom" type="button">내 캐릭터 지우기</button>
-    </div>
-    <div id="msg"></div>
+    <h2>구글시트로 캐릭터 공유</h2>
+    <p>연결하면 누가 들어와도 같은 캐릭터가 보이고, 누구나 추가·이름 바꾸기·사진 바꾸기·삭제를 할 수 있어요. 설정 방법은 저장소의 google/SETUP.md에 있어요.</p>
+    <input type="url" id="cloudUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <button class="btn" id="cloudConnect" type="button">연결하기</button>
+    <button class="btn sec" id="cloudSync" type="button" hidden>지금 동기화</button>
+    <button class="btn sec" id="cloudOff" type="button" hidden>연결 끊기</button>
+    <div id="cloudMsg"></div>
   </div>
 
   <div class="card">
@@ -109,6 +120,7 @@
   안드로이드 앱 버전에서는 다른 앱 위에도 캐릭터를 띄울 수 있어요.</div>
 </div>
 
+<script src="config.js"></script>
 <script>
 (() => {
 'use strict';
@@ -117,9 +129,9 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return 
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
 
-const DEF = { showCloud:true, showStar:true, showCustom:false, size:96, opacity:100, motion:1,
+const DEF = { size:96, opacity:100, motion:1,
   workStart:'09:00', workEnd:'18:00', weekendRest:false, idleMin:10, captions:true,
-  removeBg:true, strength:35, pos:{} };
+  pos:{} };
 const S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(lsGet('mbpet-settings') || '{}')); } catch (e) {}
 if (!S.pos || typeof S.pos !== 'object') S.pos = {};
@@ -224,23 +236,22 @@ function drawBuiltin(c, kind, mood, t, p, cx, cy, s, amp) {
 }
 
 // ---------- 내 캐릭터 (사진 → 캐릭터) ----------
-const custom = { variants: null, tint: '#CDBFFF', has: false };
+const sprites = {};   // 캐릭터 id -> { variants, tint }
 function tinted(src, rgba) {
   const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
   const c = cv.getContext('2d'); c.drawImage(src, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = rgba; c.fillRect(0, 0, cv.width, cv.height);
   return cv;
 }
-function setCustomCanvas(cv) {
-  if (!cv) { custom.variants = null; custom.has = false; return; }
-  custom.variants = { normal: cv, red: tinted(cv, 'rgba(255,60,60,.35)'), sleep: tinted(cv, 'rgba(40,40,90,.16)') };
-  custom.has = true;
+function makeSprite(cv) {
+  const sp = { variants: { normal: cv, red: tinted(cv, 'rgba(255,60,60,.35)'), sleep: tinted(cv, 'rgba(40,40,90,.16)') }, tint: '#CDBFFF' };
   // 대표 색: 불투명한 부분의 평균을 흰색과 섞는다
   const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let r = 0, g = 0, b = 0, n = 0;
   for (let i = 0; i < d.length; i += 16) if (d[i+3] > 200) { r += d[i]; g += d[i+1]; b += d[i+2]; n++; }
-  if (n) { const m = v => Math.round(v / n * .65 + 255 * .35); custom.tint = `rgb(${m(r)},${m(g)},${m(b)})`; }
+  if (n) { const m = v => Math.round(v / n * .65 + 255 * .35); sp.tint = `rgb(${m(r)},${m(g)},${m(b)})`; }
+  return sp;
 }
-function drawCustom(c, mood, t, p, cx, cy, s, amp) {
-  const v = custom.variants; if (!v) return;
+function drawCustom(c, sp, mood, t, p, cx, cy, s, amp) {
+  const v = sp.variants;
   const img = mood === 'angry' ? v.red : mood === 'sleep' ? v.sleep : v.normal;
   const box = s*.95, sc = Math.min(box/img.width, box/img.height), dw = img.width*sc, dh = img.height*sc, r = s*.3, baseY = cy + s*.46;
   let dx = 0, dy = 0, sx = 1, sy = 1, rot = 0;
@@ -250,11 +261,14 @@ function drawCustom(c, mood, t, p, cx, cy, s, amp) {
   else if (mood === 'angry') dx = Math.sin(t*45)*s*.012;
   c.save(); c.translate(cx + dx, baseY + dy); c.rotate(rot*Math.PI/180); c.scale(sx, sy);
   c.drawImage(img, -dw/2, -dh, dw, dh);
-  if (mood === 'work') { c.translate(0, -r); laptop(c, t, r, '#fff', custom.tint); }
+  if (mood === 'work') { c.translate(0, -r); laptop(c, t, r, '#fff', sp.tint); }
   c.restore();
   effects(c, mood, t, p, cx + dx, baseY + dy - dh*.55, Math.max(r, dh*.3), s);
 }
-function drawAny(c, kind, mood, t, p, cx, cy, s, amp) { kind === 'custom' ? drawCustom(c, mood, t, p, cx, cy, s, amp) : drawBuiltin(c, kind, mood, t, p, cx, cy, s, amp); }
+function drawAny(c, ch, mood, t, p, cx, cy, s, amp) {
+  if (ch.kind === 'custom') { const sp = sprites[ch.id]; if (sp) drawCustom(c, sp, mood, t, p, cx, cy, s, amp); }
+  else drawBuiltin(c, ch.kind, mood, t, p, cx, cy, s, amp);
+}
 
 // 사진 분석: 이미지 → 배경 제거 → 잘라내기
 function loadImage(src) { return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }); }
@@ -279,13 +293,16 @@ function removeBackground(d, w, h, strength) {
   for (let i = 0; i < w*h; i++) if (removed[i]) d[i*4+3] = 0;
   for (const i of edge) d[i*4+3] = 160;
 }
-async function buildCustomFromOriginal() {
-  const o = lsGet('mbpet-orig'); if (!o) return false;
+/** 저장된 원본으로 그 캐릭터의 그림을 (다시) 만든다 */
+async function buildCustom(ch) {
+  let o = lsGet('mbpet-o-' + ch.id);
+  if (!o && CLOUD.url) { try { const r = await cget({ action: 'img', id: ch.id, kind: 'orig' }); if (r.ok) { o = r.data; lsSet('mbpet-o-' + ch.id, o); } } catch (e) {} }
+  if (!o) return false;
   const im = await loadImage(o), src = fitCanvas(im, 640), w = src.width, h = src.height;
   const c = src.getContext('2d'), img = c.getImageData(0, 0, w, h), d = img.data;
   const corners = [0, w-1, (h-1)*w, h*w-1].map(i => d[i*4+3]);
   const already = corners.filter(a => a < 200).length >= 3;
-  if (S.removeBg && !already) removeBackground(d, w, h, S.strength);
+  if (ch.removeBg && !already) removeBackground(d, w, h, ch.strength);
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y*w + x)*4 + 3] > 24) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
   if (maxX < minX || maxY < minY) { minX = 0; minY = 0; maxX = w-1; maxY = h-1; }
@@ -295,24 +312,107 @@ async function buildCustomFromOriginal() {
   const crop = document.createElement('canvas'); crop.width = maxX-minX+1; crop.height = maxY-minY+1;
   crop.getContext('2d').drawImage(src, minX, minY, crop.width, crop.height, 0, 0, crop.width, crop.height);
   const out = fitCanvas(crop, 512);
-  setCustomCanvas(out);
-  lsSet('mbpet-custom', out.toDataURL('image/png'));
+  sprites[ch.id] = makeSprite(out);
+  lsSet('mbpet-c-' + ch.id, out.toDataURL('image/png'));
   return true;
 }
-async function restoreCustom() {
-  const u = lsGet('mbpet-custom'); if (!u) { setCustomCanvas(null); return; }
-  try { const im = await loadImage(u); const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0); setCustomCanvas(cv); }
-  catch (e) { setCustomCanvas(null); }
+async function restoreSprites() {
+  for (const ch of chars) {
+    if (ch.kind !== 'custom') continue;
+    const u = lsGet('mbpet-c-' + ch.id); if (!u) continue;
+    try { const im = await loadImage(u), cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0); sprites[ch.id] = makeSprite(cv); } catch (e) {}
+  }
+}
+
+// ---------- 캐릭터 목록 (몇 명이든 추가 · 이름/사진 바꾸기 · 삭제) ----------
+const defaultChars = () => [
+  { id: 'cloud', kind: 'cloud', name: '몽실이', show: true, removeBg: true, strength: 35 },
+  { id: 'star',  kind: 'star',  name: '별콩이', show: true, removeBg: true, strength: 35 },
+];
+let chars = null;
+try { chars = JSON.parse(lsGet('mbpet-chars') || 'null'); } catch (e) {}
+if (!Array.isArray(chars)) chars = defaultChars();
+const saveChars = () => lsSet('mbpet-chars', JSON.stringify(chars));
+let pickTarget = null;
+
+// ---------- 구글시트 공유 (Apps Script 웹 앱) ----------
+const CLOUD = { url: (window.MBPET_URL || '').trim() || (lsGet('mbpet-url') || '').trim(), lastSig: '', busy: false };
+function cloudStatus(m) { const e = $('#cloudMsg'); if (e) e.textContent = m; }
+async function cget(params) {
+  const r = await fetch(CLOUD.url + (CLOUD.url.includes('?') ? '&' : '?') + new URLSearchParams(params));
+  return r.json();
+}
+async function cpost(body) {
+  const r = await fetch(CLOUD.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  return r.json();
+}
+const pub = ch => ({ id: ch.id, kind: ch.kind, name: ch.name, removeBg: ch.removeBg, strength: ch.strength });
+/** 캐릭터 정보(와 사진)를 공유 서버에 올린다. withOrig: 원본 사진도 올릴지 */
+async function pushChar(ch, withImg, withOrig) {
+  if (!CLOUD.url) return;
+  try {
+    const r = await cpost({ action: 'upsert', char: pub(ch) }); if (!r.ok) throw new Error(r.error);
+    if (ch.kind === 'custom' && withImg) {
+      const out = lsGet('mbpet-c-' + ch.id);
+      if (out) { const q = await cpost({ action: 'putImg', id: ch.id, kind: 'out', data: out }); if (!q.ok) throw new Error(q.error); if (q.imgRev) { ch.imgRev = q.imgRev; lsSet('mbpet-v-' + ch.id, String(q.imgRev)); saveChars(); } }
+      const o = lsGet('mbpet-o-' + ch.id);
+      if (o && withOrig) { const q = await cpost({ action: 'putImg', id: ch.id, kind: 'orig', data: o }); if (!q.ok) throw new Error(q.error); }
+    }
+    CLOUD.lastSig = ''; cloudStatus('공유 서버에 저장했어요');
+  } catch (e) { cloudStatus('공유 서버에 저장하지 못했어요 (' + (e.message || e) + ')'); }
+}
+async function pushRemove(id) {
+  if (!CLOUD.url) return;
+  try { const r = await cpost({ action: 'remove', id }); if (!r.ok) throw new Error(r.error); CLOUD.lastSig = ''; cloudStatus('공유 서버에서 지웠어요'); }
+  catch (e) { cloudStatus('공유 서버에서 지우지 못했어요 (' + (e.message || e) + ')'); }
+}
+async function spriteFromData(id, data) {
+  const im = await loadImage(data), cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+  cv.getContext('2d').drawImage(im, 0, 0); sprites[id] = makeSprite(cv);
+}
+/** 공유 서버의 목록을 가져와 이 기기와 맞춘다. (보이기/숨기기는 각자 기기 설정을 유지) */
+async function syncFromCloud() {
+  if (!CLOUD.url || CLOUD.busy) return;
+  CLOUD.busy = true;
+  try {
+    const r = await cget({ action: 'list' }); if (!r.ok) throw new Error(r.error || '응답 오류');
+    if (!r.seeded) {   // 처음 연결: 이 기기의 캐릭터를 서버로 올린다
+      cloudStatus('처음 연결이라 이 기기의 캐릭터를 올리는 중…');
+      for (const ch of chars) await pushChar(ch, true, true);
+      CLOUD.busy = false; CLOUD.lastSig = ''; return syncFromCloud();
+    }
+    const sig = JSON.stringify(r.chars);
+    if (sig === CLOUD.lastSig) { cloudStatus('연결됨 · 캐릭터 ' + r.chars.length + '명'); return; }
+    CLOUD.lastSig = sig;
+    const oldShow = new Map(chars.map(c => [c.id, c.show]));
+    const oldIds = chars.map(c => c.id);
+    chars = r.chars.map(c => ({ id: c.id, kind: c.kind, name: c.name, removeBg: c.removeBg, strength: c.strength, imgRev: c.imgRev, show: oldShow.has(c.id) ? oldShow.get(c.id) : true }));
+    for (const id of oldIds) if (!chars.some(c => c.id === id)) { delete sprites[id]; delete S.pos[id]; lsDel('mbpet-c-' + id); lsDel('mbpet-o-' + id); lsDel('mbpet-v-' + id); }
+    for (const ch of chars) {
+      if (ch.kind !== 'custom' || !ch.imgRev) continue;
+      if (sprites[ch.id] && lsGet('mbpet-v-' + ch.id) === String(ch.imgRev)) continue;
+      const im = await cget({ action: 'img', id: ch.id, kind: 'out' });
+      if (im.ok) { lsSet('mbpet-c-' + ch.id, im.data); lsSet('mbpet-v-' + ch.id, String(ch.imgRev)); await spriteFromData(ch.id, im.data); }
+    }
+    saveChars(); save(); refreshAll(); cloudStatus('연결됨 · 캐릭터 ' + chars.length + '명 (방금 동기화)');
+  } catch (e) { cloudStatus('공유 서버에 연결하지 못했어요. 주소와 배포 설정을 확인해 주세요. (' + (e.message || e) + ')'); }
+  finally { CLOUD.busy = false; }
+}
+function cloudUI() {
+  const on = !!CLOUD.url;
+  $('#cloudUrl').value = CLOUD.url; $('#cloudUrl').readOnly = !!(window.MBPET_URL || '').trim();
+  $('#cloudSync').hidden = !on; $('#cloudOff').hidden = !on || !!(window.MBPET_URL || '').trim();
+  $('#cloudConnect').hidden = on;
+  if (!on) cloudStatus('연결 안 됨 · 지금은 이 브라우저에만 저장돼요');
 }
 
 // ---------- 캐릭터 객체 ----------
-const LABEL = { cloud: '몽실이', star: '별콩이', custom: '내 캐릭터' };
 const stage = $('#stage');
-let pets = [], lastActive = Date.now(), lastChatter = Date.now(), wasAsleep = null;
+let pets = [], previews = [], lastActive = Date.now(), lastChatter = Date.now(), wasAsleep = null;
 
 class Pet {
-  constructor(kind, interactive, size, parent) {
-    this.kind = kind; this.interactive = interactive; this.t0 = performance.now();
+  constructor(ch, interactive, size, parent) {
+    this.ch = ch; this.interactive = interactive; this.t0 = performance.now();
     this.jumpAt = -1e5; this.angryAt = -1e5; this.taps = []; this.cap = null; this.capUntil = 0; this.asleep = false; this.x = 0; this.y = 0;
     this.cv = document.createElement('canvas'); this.c = this.cv.getContext('2d'); parent.appendChild(this.cv);
     this.resize(size);
@@ -341,7 +441,7 @@ class Pet {
     });
     const up = () => {
       if (!down) return; this.cv.classList.remove('drag');
-      if (moved) { S.pos[this.kind] = { x: this.x, y: this.y }; save(); } else this.tap();
+      if (moved) { S.pos[this.ch.id] = { x: this.x, y: this.y }; save(); } else this.tap();
       down = null;
     };
     this.cv.addEventListener('pointerup', up); this.cv.addEventListener('pointercancel', up);
@@ -357,19 +457,20 @@ class Pet {
     const t = (now - this.t0)/1000; let mood = this.asleep ? 'sleep' : 'work', p = 0;
     if (now - this.angryAt < 2500) { mood = 'angry'; p = (now - this.angryAt)/2500; }
     else if (now - this.jumpAt < 900) { mood = 'jump'; p = (now - this.jumpAt)/900; }
-    drawAny(c, this.kind, mood, t, p, this.w/2, this.bh + this.size*.5, this.size, [.5, 1, 1.6][S.motion] || 1);
+    drawAny(c, this.ch, mood, t, p, this.w/2, this.bh + this.size*.5, this.size, [.5, 1, 1.6][S.motion] || 1);
     if (this.cap && S.captions && now < this.capUntil) this.bubble(c, now);
   }
   bubble(c, now) {
     const s = this.size, left = this.capUntil - now, alpha = left < 400 ? left/400 : 1, padX = s*.10, padY = s*.07, tailH = s*.09, fs = s*.13;
     c.font = `bold ${fs}px sans-serif`; c.textAlign = 'left';
     const maxW = this.w - s*.3 - padX*2, lines = []; let cur = '';
-    for (const ch of this.cap) { if (c.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch.trim() ? ch : ''; } else cur += ch; }
+    for (const chr of this.cap) { if (c.measureText(cur + chr).width > maxW && cur) { lines.push(cur); cur = chr.trim() ? chr : ''; } else cur += chr; }
     if (cur) lines.push(cur);
     if (lines.length > 3) { lines.length = 3; lines[2] = lines[2].slice(0, -1) + '…'; }
     const tw = Math.max(...lines.map(l => c.measureText(l).width)), w = tw + padX*2, lh = fs*1.25, h = lines.length*lh + padY*2;
     const bottom = Math.max(h, this.bh - tailH), top = bottom - h, lx = (this.w - w)/2;
-    c.globalAlpha = alpha; c.fillStyle = '#fff'; c.strokeStyle = this.kind === 'custom' ? custom.tint : '#CDBFFF'; c.lineWidth = 3;
+    const sp = this.ch.kind === 'custom' ? sprites[this.ch.id] : null;
+    c.globalAlpha = alpha; c.fillStyle = '#fff'; c.strokeStyle = sp ? sp.tint : '#CDBFFF'; c.lineWidth = 3;
     rrect(c, lx, top, w, h, s*.12); c.fill(); c.stroke();
     c.beginPath(); c.moveTo(this.w/2 - tailH, bottom - 1); c.lineTo(this.w/2, bottom + tailH); c.lineTo(this.w/2 + tailH, bottom - 1); c.closePath(); c.fillStyle = '#fff'; c.fill();
     c.fillStyle = INK; c.textBaseline = 'top'; lines.forEach((l, i) => c.fillText(l, lx + padX, top + padY + i*lh)); c.textBaseline = 'alphabetic';
@@ -377,40 +478,80 @@ class Pet {
   }
 }
 
-function activeKinds() { const k = []; if (S.showCloud) k.push('cloud'); if (S.showStar) k.push('star'); if (S.showCustom && custom.has) k.push('custom'); return k; }
+const visibleChars = () => chars.filter(c => c.show && (c.kind !== 'custom' || sprites[c.id]));
 function rebuildStage() {
   pets.forEach(p => p.remove()); pets = [];
-  const W = stage.clientWidth, H = stage.clientHeight, kinds = activeKinds();
-  kinds.forEach((kind, i) => {
-    const p = new Pet(kind, true, S.size, stage), sp = S.pos[kind];
-    p.x = sp ? sp.x : W - p.w*(i + 1) - 8; p.y = sp ? sp.y : H - p.h - 14;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  visibleChars().forEach((ch, i) => {
+    const p = new Pet(ch, true, S.size, stage), sp = S.pos[ch.id];
+    // 저장된 위치가 없으면 왼쪽부터 나란히, 넘치면 윗줄로
+    const per = Math.max(1, Math.floor(W / (p.w*.8))), col = i % per, rowN = Math.floor(i / per);
+    p.x = sp ? sp.x : col*p.w*.8 + 8; p.y = sp ? sp.y : H - p.h - 14 - rowN*p.h*.55;
     p.cv.style.opacity = S.opacity/100; p.place(); pets.push(p);
   });
   wasAsleep = null; tick();
 }
 
-// ---------- 미리보기 칸 ----------
-let previews = [];
-function rebuildTiles() {
-  previews = []; const box = $('#tiles'); box.innerHTML = '';
-  for (const kind of ['cloud', 'star', 'custom']) {
-    const t = document.createElement('button'); t.type = 'button'; t.className = 'tile';
-    const has = kind !== 'custom' || custom.has;
-    const sel = () => kind === 'cloud' ? S.showCloud : kind === 'star' ? S.showStar : (S.showCustom && custom.has);
-    if (has) { const p = new Pet(kind, false, 58, t); previews.push(p); const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = LABEL[kind]; t.appendChild(nm); }
-    else { t.innerHTML = '<div class="plus" style="height:103px">＋</div><div class="nm">사진 추가</div>'; }
-    if (sel()) t.classList.add('on');
-    t.onclick = () => {
-      if (!has) { $('#file').click(); return; }
-      const count = activeKinds().length;
-      if (sel() && count <= 1) { say('한 명은 꼭 있어야 해요'); return; }
-      if (kind === 'cloud') S.showCloud = !S.showCloud; else if (kind === 'star') S.showStar = !S.showStar; else S.showCustom = !S.showCustom;
-      save(); t.classList.toggle('on', sel()); rebuildStage();
-    };
-    box.appendChild(t);
-  }
-}
 function say(m) { $('#msg').textContent = m; clearTimeout(say.t); say.t = setTimeout(() => { if ($('#msg').textContent === m) $('#msg').textContent = ''; }, 3500); }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function swRow(label, checked, onChange) {
+  const r = el('div', 'row'); r.appendChild(el('span', '', label));
+  const sw = el('label', 'sw'), i = el('input'); i.type = 'checkbox'; i.checked = checked; i.onchange = () => onChange(i.checked);
+  sw.appendChild(i); sw.appendChild(el('span')); r.appendChild(sw); return r;
+}
+
+function charRow(ch) {
+  const box = el('div', 'crow'), top = el('div', 'ctop');
+  const prev = el('div', 'cprev');
+  if (ch.kind !== 'custom' || sprites[ch.id]) previews.push(new Pet(ch, false, 50, prev)); else prev.textContent = '?';
+  const info = el('div', 'cinfo');
+  const nm = el('button', 'cname', ch.name + '  ✎'); nm.type = 'button';
+  nm.onclick = () => {
+    const inp = el('input', 'cinput'); inp.value = ch.name; inp.maxLength = 12; nm.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const finish = ok => { if (done) return; done = true; const n = inp.value.trim().slice(0, 12); if (ok && n) { ch.name = n; saveChars(); pushChar(ch, false, false); } renderList(); };
+    inp.onblur = () => finish(true);
+    inp.onkeydown = e => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+  };
+  info.appendChild(nm); info.appendChild(el('div', 'csub', ch.kind === 'custom' ? '내 사진 캐릭터' : '기본 캐릭터'));
+  const sw = el('label', 'sw'), cb = el('input'); cb.type = 'checkbox'; cb.checked = ch.show;
+  cb.onchange = () => { ch.show = cb.checked; saveChars(); rebuildStage(); };
+  sw.appendChild(cb); sw.appendChild(el('span'));
+  top.appendChild(prev); top.appendChild(info); top.appendChild(sw); box.appendChild(top);
+
+  if (ch.kind === 'custom') {
+    box.appendChild(swRow('배경 자동 제거', ch.removeBg, v => { ch.removeBg = v; saveChars(); rebuild(ch); }));
+    if (ch.removeBg) {
+      const head = el('div', 'row'); head.style.paddingBottom = '0'; head.appendChild(el('span', '', '제거 강도'));
+      const val = el('span', 'val', String(ch.strength)); head.appendChild(val);
+      const rg = el('input'); rg.type = 'range'; rg.min = 1; rg.max = 100; rg.value = ch.strength;
+      rg.oninput = () => { val.textContent = rg.value; };
+      rg.onchange = () => { ch.strength = +rg.value; saveChars(); rebuild(ch); };
+      box.appendChild(head); box.appendChild(rg);
+    }
+  }
+  const btns = el('div', 'cbtns');
+  const change = el('button', '', ch.kind === 'custom' ? '사진 바꾸기' : '사진으로 바꾸기'); change.type = 'button';
+  change.onclick = () => { pickTarget = ch.id; $('#file').click(); };
+  const del = el('button', 'del', '삭제'); del.type = 'button';
+  del.onclick = () => {
+    if (!confirm(`${ch.name}을(를) 지울까요?` + (ch.kind === 'custom' ? '\n올려 둔 사진도 함께 지워져요.' : '\n나중에 [기본 캐릭터 되돌리기]로 다시 만날 수 있어요.'))) return;
+    chars = chars.filter(c => c.id !== ch.id); delete sprites[ch.id]; delete S.pos[ch.id];
+    lsDel('mbpet-c-' + ch.id); lsDel('mbpet-o-' + ch.id); lsDel('mbpet-v-' + ch.id); saveChars(); save(); refreshAll(); say('지웠어요'); pushRemove(ch.id);
+  };
+  btns.appendChild(change); btns.appendChild(del); box.appendChild(btns);
+  return box;
+}
+function renderList() {
+  previews.forEach(p => p.remove()); previews = [];
+  const box = $('#charList'); box.innerHTML = '';
+  if (!chars.length) box.appendChild(el('p', '', '캐릭터가 하나도 없어요. 아래에서 새로 만들거나 기본 캐릭터를 되돌려 보세요.'));
+  chars.forEach(ch => box.appendChild(charRow(ch)));
+  const missing = defaultChars().filter(d => !chars.some(c => c.id === d.id));
+  const rb = $('#restoreBtn'); rb.hidden = !missing.length; rb.textContent = '기본 캐릭터 되돌리기 (' + missing.map(m => m.name).join(', ') + ')';
+}
+async function rebuild(ch) { say('다시 만드는 중…'); try { await buildCustom(ch); refreshAll(); say('다시 만들었어요'); await pushChar(ch, true, false); } catch (e) { say('다시 만들지 못했어요'); } }
+function refreshAll() { renderList(); rebuildStage(); }
 
 // ---------- 근무/졸음 ----------
 function tick() {
@@ -442,10 +583,6 @@ function syncUI() {
   $('#captions').checked = S.captions; $('#weekendRest').checked = S.weekendRest;
   $('#workStart').value = S.workStart; $('#workEnd').value = S.workEnd;
   $('#idleMin').value = S.idleMin; $('#idleVal').textContent = S.idleMin ? S.idleMin + '분' : '끔';
-  $('#removeBg').checked = S.removeBg; $('#strength').value = S.strength; $('#strVal').textContent = S.strength;
-  $('#strWrap').hidden = !S.removeBg;
-  const hasOrig = !!lsGet('mbpet-orig'); $('#customCtl').hidden = !hasOrig;
-  $('#pickBtn').textContent = custom.has ? '다른 사진으로 바꾸기' : '사진 고르기';
 }
 function bind() {
   $('#size').oninput = e => { S.size = +e.target.value; $('#sizeVal').textContent = S.size + 'px'; };
@@ -458,29 +595,42 @@ function bind() {
   $('#workEnd').onchange = e => { S.workEnd = e.target.value || '18:00'; save(); tick(); };
   $('#idleMin').oninput = e => { S.idleMin = +e.target.value; $('#idleVal').textContent = S.idleMin ? S.idleMin + '분' : '끔'; save(); tick(); };
   $('#resetPos').onclick = () => { S.pos = {}; save(); rebuildStage(); };
-  $('#removeBg').onchange = async e => { S.removeBg = e.target.checked; save(); await rebuildFromOriginal(); };
-  $('#strength').oninput = e => { S.strength = +e.target.value; $('#strVal').textContent = S.strength; };
-  $('#strength').onchange = async () => { save(); await rebuildFromOriginal(); };
-  $('#delCustom').onclick = () => { lsDel('mbpet-orig'); lsDel('mbpet-custom'); setCustomCanvas(null); S.showCustom = false; save(); refreshAll(); say('내 캐릭터를 지웠어요'); };
+  $('#addBtn').addEventListener('click', () => { pickTarget = null; });
+  $('#cloudConnect').onclick = async () => {
+    const u = $('#cloudUrl').value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { cloudStatus('주소가 올바르지 않아요. https://script.google.com/macros/s/…/exec 모양이어야 해요.'); return; }
+    CLOUD.url = u; lsSet('mbpet-url', u); CLOUD.lastSig = ''; cloudUI(); cloudStatus('연결하는 중…'); await syncFromCloud();
+  };
+  $('#cloudSync').onclick = () => { CLOUD.lastSig = ''; cloudStatus('동기화하는 중…'); syncFromCloud(); };
+  $('#cloudOff').onclick = () => { CLOUD.url = ''; lsDel('mbpet-url'); cloudUI(); };
+  $('#restoreBtn').onclick = () => {
+    const missing = defaultChars().filter(d => !chars.some(c => c.id === d.id));
+    chars = missing.concat(chars); saveChars(); refreshAll(); say('기본 캐릭터를 되돌렸어요'); missing.forEach(m => pushChar(m, false, false));
+  };
   $('#file').onchange = async e => {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     say('사진을 분석하는 중…');
+    const id = pickTarget || ('c' + Date.now());
+    let ch = chars.find(c => c.id === id), isNew = false;
+    if (!ch) { isNew = true; ch = { id, kind: 'custom', name: '내 캐릭터 ' + (chars.filter(c => c.kind === 'custom').length + 1), show: true, removeBg: true, strength: 35 }; }
     try {
       const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
       const im = await loadImage(url), cv = fitCanvas(im, 640);
-      if (!lsSet('mbpet-orig', cv.toDataURL('image/png'))) say('저장 공간이 부족해서 이번에만 쓸 수 있어요');
-      if (!(await buildCustomFromOriginal())) throw new Error('fail');
-      S.showCustom = true; save(); refreshAll(); say('내 캐릭터가 만들어졌어요!');
+      // 원본은 용량을 아끼려고 webp로 저장 (지원 안 하는 브라우저는 png)
+      if (!lsSet('mbpet-o-' + id, cv.toDataURL('image/webp', .85))) say('저장 공간이 부족해서 이번에만 쓸 수 있어요');
+      const prevKind = ch.kind; ch.kind = 'custom';
+      if (!(await buildCustom(ch))) { ch.kind = prevKind; throw new Error('fail'); }
+      ch.show = true; if (isNew) chars.push(ch);
+      saveChars(); refreshAll(); say('캐릭터가 만들어졌어요!'); pushChar(ch, true, true);
     } catch (err) { say('사진을 읽지 못했어요. 다른 사진으로 해 보세요.'); }
   };
 }
-async function rebuildFromOriginal() { say('다시 만드는 중…'); try { await buildCustomFromOriginal(); refreshAll(); say('다시 만들었어요'); } catch (e) { say('다시 만들지 못했어요'); } }
-function refreshAll() { syncUI(); rebuildTiles(); rebuildStage(); }
 
 (async () => {
-  await restoreCustom();
-  if (S.showCustom && !custom.has) S.showCustom = false;
-  bind(); syncUI(); rebuildTiles(); rebuildStage(); requestAnimationFrame(loop);
+  await restoreSprites();
+  bind(); syncUI(); cloudUI(); renderList(); rebuildStage(); requestAnimationFrame(loop);
+  if (CLOUD.url) { cloudStatus('연결하는 중…'); syncFromCloud(); }
+  setInterval(() => { if (CLOUD.url && !document.hidden) syncFromCloud(); }, 20000);
 })();
 })();
 </script>

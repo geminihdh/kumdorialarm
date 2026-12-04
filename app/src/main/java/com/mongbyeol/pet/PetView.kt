@@ -20,7 +20,7 @@ import kotlin.math.hypot
 /** 캐릭터 한 마리 + 말풍선을 그리는 뷰. 드래그로 이동, 탭하면 점프, 연타하면 화남 */
 class PetView(
     ctx: Context,
-    val pet: Pet,
+    val ch: Chara,
     private var sizePx: Int,
     private val draggable: Boolean,
 ) : View(ctx) {
@@ -117,7 +117,7 @@ class PetView(
             mood = Mood.JUMP
             p = (now - jumpAt) / 900f
         }
-        Painter.draw(canvas, pet, mood, t, p, width / 2f, bubbleH() + sizePx * 0.5f, sizePx.toFloat(), amp)
+        Painter.draw(canvas, ch.kind, CustomChar.sprite(ch.id), mood, t, p, width / 2f, bubbleH() + sizePx * 0.5f, sizePx.toFloat(), amp)
 
         val cap = caption
         if (cap != null && captionsOn && now < captionUntil) {
@@ -136,7 +136,7 @@ class PetView(
         val bottom = (bubbleH() - tailH).coerceAtLeast(h)
         val top = bottom - h
         val left = (width - w) / 2f
-        bubbleLine.color = if (pet == Pet.CUSTOM) Painter.tint else Color.parseColor("#CDBFFF")
+        bubbleLine.color = (if (ch.kind == "custom") CustomChar.sprite(ch.id)?.tint else null) ?: Color.parseColor("#CDBFFF")
         bubbleFill.alpha = alpha
         bubbleLine.alpha = alpha
         box.set(left, top, left + w, bottom)

@@ -12,8 +12,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** 오리지널 캐릭터 2종: 몽실이(구름), 별콩이(별) */
-enum class Pet(val label: String) { CLOUD("몽실이"), STAR("별콩이"), CUSTOM("내 캐릭터") }
+/** 오리지널 캐릭터 2종: 몽실이(구름), 별콩이(별). 내가 만든 캐릭터는 Sprite로 그린다 */
 
 enum class Mood { WORK, SLEEP, JUMP, ANGRY }
 
@@ -43,14 +42,10 @@ object Painter {
     /**
      * @param t 경과 시간(초), p 점프/화남 진행도 0..1, cx/cy 캐릭터 상자 중심, s 상자 크기, amp 움직임 세기
      */
-    /** 사용자가 올린 사진으로 만든 캐릭터 (없으면 null) */
-    @Volatile var custom: Bitmap? = null
-    /** 사진에서 뽑아낸 대표 색 (말풍선 테두리에 사용) */
-    @Volatile var tint: Int = Color.parseColor("#CDBFFF")
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    private fun drawCustom(c: Canvas, mood: Mood, t: Float, p: Float, cx: Float, cy: Float, s: Float, amp: Float) {
-        val bmp = custom ?: return
+    private fun drawCustom(c: Canvas, sp: Sprite, mood: Mood, t: Float, p: Float, cx: Float, cy: Float, s: Float, amp: Float) {
+        val bmp = sp.bmp
         val box = s * 0.95f
         val sc = minOf(box / bmp.width, box / bmp.height)
         val dw = bmp.width * sc
@@ -99,15 +94,15 @@ object Painter {
         bmpPaint.colorFilter = null
         if (mood == Mood.WORK) {
             c.translate(0f, -r * 1.0f)
-            drawLaptop(c, t, r, Color.WHITE, tint)
+            drawLaptop(c, t, r, Color.WHITE, sp.tint)
         }
         c.restore()
         drawEffects(c, mood, t, p, cx + dx, baseY + dy - dh * 0.55f, r.coerceAtLeast(dh * 0.3f), s)
     }
 
-    fun draw(c: Canvas, pet: Pet, mood: Mood, t: Float, p: Float, cx: Float, cy: Float, s: Float, amp: Float) {
-        if (pet == Pet.CUSTOM) {
-            drawCustom(c, mood, t, p, cx, cy, s, amp)
+    fun draw(c: Canvas, kind: String, sp: Sprite?, mood: Mood, t: Float, p: Float, cx: Float, cy: Float, s: Float, amp: Float) {
+        if (kind == "custom") {
+            if (sp != null) drawCustom(c, sp, mood, t, p, cx, cy, s, amp)
             return
         }
         val r = s * 0.30f
@@ -141,8 +136,8 @@ object Painter {
         c.scale(sx, sy)
 
         // 발 (일할 때는 노트북에 가려짐)
-        val bodyCol = if (pet == Pet.CLOUD) Color.parseColor("#CDE8FF") else Color.parseColor("#FFE27A")
-        val outCol = if (pet == Pet.CLOUD) Color.parseColor("#7FB2E8") else Color.parseColor("#E8B53A")
+        val bodyCol = if (kind == "cloud") Color.parseColor("#CDE8FF") else Color.parseColor("#FFE27A")
+        val outCol = if (kind == "cloud") Color.parseColor("#7FB2E8") else Color.parseColor("#E8B53A")
         val sw = r * 0.08f
         if (mood != Mood.WORK) {
             for (side in intArrayOf(-1, 1)) {
@@ -152,13 +147,13 @@ object Painter {
             }
         }
 
-        if (pet == Pet.CLOUD) drawCloud(c, r, bodyCol, outCol, sw) else drawStar(c, r, bodyCol, outCol, sw)
+        if (kind == "cloud") drawCloud(c, r, bodyCol, outCol, sw) else drawStar(c, r, bodyCol, outCol, sw)
 
         // 팔
         if (mood != Mood.WORK) {
             val ay = if (mood == Mood.JUMP) -r * 0.1f else r * 0.35f
             for (side in intArrayOf(-1, 1)) {
-                val ax = side * r * (if (pet == Pet.CLOUD) 1.12f else 1.0f)
+                val ax = side * r * (if (kind == "cloud") 1.12f else 1.0f)
                 circle(c, ax, ay, r * 0.2f, outCol)
                 circle(c, ax, ay, r * 0.15f, bodyCol)
             }

@@ -18,35 +18,49 @@ import java.io.FileOutputStream
  * 4) 대표 색을 뽑아 말풍선 테두리 색으로 쓴다
  * 모든 처리는 폰 안에서만 이루어지고 밖으로 나가지 않는다.
  */
+/** 캐릭터 한 명의 그림 + 대표 색 */
+class Sprite(val bmp: Bitmap, val tint: Int)
+
 object CustomChar {
-    private const val ORIG = "custom_original.png"
-    private const val OUT = "custom.png"
     private const val MAX_ORIG = 640
     private const val MAX_OUT = 512
+    private val cache = HashMap<String, Sprite>()
 
-    fun has(ctx: Context): Boolean = File(ctx.filesDir, OUT).exists()
-    fun hasOriginal(ctx: Context): Boolean = File(ctx.filesDir, ORIG).exists()
+    private fun origFile(ctx: Context, id: String) = File(ctx.filesDir, "orig_$id.png")
+    private fun outFile(ctx: Context, id: String) = File(ctx.filesDir, "char_$id.png")
 
-    /** 저장된 캐릭터를 불러와 Painter에 연결 */
-    fun load(ctx: Context) {
-        val f = File(ctx.filesDir, OUT)
-        if (!f.exists()) {
-            Painter.custom = null
-            return
-        }
+    fun has(ctx: Context, id: String): Boolean = outFile(ctx, id).exists()
+
+    // 공유(구글시트) 동기화용: 파일을 그대로 읽고 쓴다
+    fun readOut(ctx: Context, id: String): ByteArray? = outFile(ctx, id).takeIf { it.exists() }?.readBytes()
+    fun readOrig(ctx: Context, id: String): ByteArray? = origFile(ctx, id).takeIf { it.exists() }?.readBytes()
+    fun writeOut(ctx: Context, id: String, bytes: ByteArray) { outFile(ctx, id).writeBytes(bytes) }
+    fun writeOrig(ctx: Context, id: String, bytes: ByteArray) { origFile(ctx, id).writeBytes(bytes) }
+    fun sprite(id: String): Sprite? = cache[id]
+
+    /** 저장된 캐릭터 그림을 불러온다 */
+    fun load(ctx: Context, id: String): Sprite? {
+        val f = outFile(ctx, id)
+        if (!f.exists()) { cache.remove(id); return null }
         val b = BitmapFactory.decodeFile(f.path)
-        Painter.custom = b
-        Painter.tint = if (b != null) dominantColor(b) else Color.parseColor("#CDBFFF")
+        if (b == null) { cache.remove(id); return null }
+        val sp = Sprite(b, dominantColor(b))
+        cache[id] = sp
+        return sp
     }
 
-    fun clear(ctx: Context) {
-        File(ctx.filesDir, ORIG).delete()
-        File(ctx.filesDir, OUT).delete()
-        Painter.custom = null
+    fun loadAll(ctx: Context, list: List<Chara>) {
+        for (c in list) if (c.kind == "custom") load(ctx, c.id)
+    }
+
+    fun delete(ctx: Context, id: String) {
+        origFile(ctx, id).delete()
+        outFile(ctx, id).delete()
+        cache.remove(id)
     }
 
     /** 고른 사진을 읽어 원본(축소본)으로 저장. 성공하면 true */
-    fun importUri(ctx: Context, uri: Uri): Boolean {
+    fun importUri(ctx: Context, id: String, uri: Uri): Boolean {
         return try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
@@ -58,7 +72,7 @@ object CustomChar {
                 ?: return false
             bmp = rotateByExif(ctx, uri, bmp)
             bmp = fit(bmp, MAX_ORIG)
-            FileOutputStream(File(ctx.filesDir, ORIG)).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            FileOutputStream(origFile(ctx, id)).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             true
         } catch (e: Exception) {
             false
@@ -94,9 +108,9 @@ object CustomChar {
      * 저장된 원본으로 캐릭터를 다시 만든다.
      * @param removeBg 배경 자동 제거 여부, @param strength 1~100 (클수록 더 많이 지움)
      */
-    fun process(ctx: Context, removeBg: Boolean, strength: Int): Boolean {
+    fun process(ctx: Context, id: String, removeBg: Boolean, strength: Int): Boolean {
         return try {
-            val src = BitmapFactory.decodeFile(File(ctx.filesDir, ORIG).path) ?: return false
+            val src = BitmapFactory.decodeFile(origFile(ctx, id).path) ?: return false
             val w = src.width
             val h = src.height
             val px = IntArray(w * h)
@@ -123,8 +137,8 @@ object CustomChar {
             val full = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             var out = Bitmap.createBitmap(full, minX, minY, maxX - minX + 1, maxY - minY + 1)
             out = fit(out, MAX_OUT)
-            FileOutputStream(File(ctx.filesDir, OUT)).use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            load(ctx)
+            FileOutputStream(outFile(ctx, id)).use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            load(ctx, id)
             true
         } catch (e: Exception) {
             false

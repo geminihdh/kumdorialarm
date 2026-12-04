@@ -2,6 +2,7 @@ package com.mongbyeol.pet
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.graphics.Color
@@ -10,16 +11,18 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Toast
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 
 /** 설정 화면. 화면 구성은 코드로 직접 만든다 */
 class SettingsActivity : Activity() {
@@ -29,19 +32,24 @@ class SettingsActivity : Activity() {
     private lateinit var runBtn: Button
     private lateinit var permBtn: Button
     private lateinit var root: LinearLayout
+    private var msg: TextView? = null
 
-    private val bg = Color.parseColor("#F6F1FF")
+    /** 사진 고르기의 대상: null이면 새 캐릭터, 아니면 그 캐릭터의 그림을 바꾼다 */
+    private var pickTarget: String? = null
+    private val REQ_PICK = 42
+
     private val primary = Color.parseColor("#7C5CFF")
     private val ink = Color.parseColor("#3B3355")
     private val sub = Color.parseColor("#8A82A8")
+    private val soft = Color.parseColor("#EEE8FF")
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         s = Settings(this)
-        CustomChar.load(this)
-        val scroll = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true }
+        CustomChar.loadAll(this, s.chars)
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#F6F1FF")); isFillViewport = true }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(20), dp(16), dp(32))
@@ -49,6 +57,13 @@ class SettingsActivity : Activity() {
         scroll.addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(scroll)
         build()
+        if (s.cloudUrl.isNotBlank()) {
+            val app = applicationContext
+            Thread {
+                val changed = try { Cloud.sync(app) } catch (e: Exception) { false }
+                if (changed) runOnUiThread { PetService.reload(this); recreate() }
+            }.start()
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
@@ -63,7 +78,7 @@ class SettingsActivity : Activity() {
 
     private fun build() {
         root.addView(TextView(this).apply {
-            text = "몽실별 펫"
+            text = "꿈돌이 퇴근 알리미"
             textSize = 26f
             setTextColor(ink)
             typeface = Typeface.DEFAULT_BOLD
@@ -75,18 +90,23 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(2), 0, dp(14))
         })
 
-        // 미리보기
+        // 미리보기: 보이도록 켠 캐릭터 (최대 3명)
+        val chars = s.chars
+        val shown = chars.filter { it.show && (it.kind != "custom" || CustomChar.sprite(it.id) != null) }.take(3)
         val preview = card()
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
-        val shown = Pet.values().filter { it != Pet.CUSTOM || CustomChar.has(this) }
-        val pv = if (shown.size >= 3) dp(62) else dp(90)
-        for (pet in shown) {
-            val v = PetView(this, pet, pv, false)
-            v.captionsOn = true
-            row.addView(v)
+        if (shown.isEmpty()) {
+            preview.addView(label("보이는 캐릭터가 없어요. 아래에서 켜거나 새로 만들어 보세요.", 13f, sub, center = true))
+        } else {
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+            val pv = if (shown.size >= 3) dp(62) else dp(90)
+            for (ch in shown) {
+                val v = PetView(this, ch, pv, false)
+                v.captionsOn = true
+                row.addView(v)
+            }
+            preview.addView(row)
+            preview.addView(label("캐릭터를 눌러 보세요. 5번 연속으로 누르면 화내요!", 12f, sub, center = true))
         }
-        preview.addView(row)
-        preview.addView(label("캐릭터를 눌러 보세요. 5번 연속으로 누르면 화내요!", 12f, sub, center = true))
         root.addView(preview)
 
         // 실행
@@ -112,38 +132,86 @@ class SettingsActivity : Activity() {
         run.addView(runBtn)
         root.addView(run)
 
-        // 캐릭터
-        val chars = card()
-        chars.addView(title("캐릭터 고르기"))
-        chars.addView(label("눌러서 함께할 친구를 고르세요. 여러 명도 좋아요.", 12f, sub))
-        chars.addView(tileRow())
-        chars.addView(seekRow("크기", 60, 160, s.sizeDp, { "${it}dp" }) { s.sizeDp = it; applyChange() })
-        chars.addView(seekRow("투명도", 30, 100, s.opacity, { "${it}%" }) { s.opacity = it; applyChange() })
-        chars.addView(segmented("움직임", listOf("차분", "보통", "활발"), s.motion) { s.motion = it; applyChange() })
-        chars.addView(button("위치 처음으로 되돌리기") { s.resetPos(); applyChange() }.also { styleSecondary(it) })
-        root.addView(chars)
-
-        // 내 캐릭터 만들기
-        val mine = card()
-        mine.addView(title("내 캐릭터 만들기"))
-        mine.addView(label("내 사진이나 그림을 고르면 배경을 지우고 캐릭터로 만들어 줘요. 사진은 폰 안에서만 처리돼요.", 12f, sub))
-        mine.addView(button(if (CustomChar.has(this)) "다른 사진으로 바꾸기" else "사진 고르기") { pickImage() })
-        if (CustomChar.hasOriginal(this)) {
-            mine.addView(switchRow("배경 자동 제거", s.customRemoveBg) { s.customRemoveBg = it; rebuildCustom() })
-            if (s.customRemoveBg) {
-                mine.addView(seekRow("제거 강도", 1, 100, s.customStrength, { "$it" }) { s.customStrength = it; rebuildCustom() })
-                mine.addView(label("배경이 남으면 강도를 올리고, 캐릭터가 깎이면 내려 보세요.", 12f, sub))
-            }
-            mine.addView(button("내 캐릭터 지우기") {
-                CustomChar.clear(this)
-                s.showCustom = false
+        // 내 캐릭터들 (여러 명 추가 / 켜기·끄기 / 이름 바꾸기 / 그림 바꾸기 / 삭제)
+        val lib = card()
+        lib.addView(title("캐릭터 관리"))
+        lib.addView(label("캐릭터는 몇 명이든 추가할 수 있고, 기본 캐릭터도 바꾸거나 지울 수 있어요.", 12f, sub))
+        for (ch in chars) lib.addView(charRow(ch))
+        lib.addView(button("＋ 새 캐릭터 만들기 (사진 고르기)") { pickFor(null) })
+        val missing = defaultChars().filter { d -> chars.none { it.id == d.id } }
+        if (missing.isNotEmpty()) {
+            lib.addView(button("기본 캐릭터 되돌리기 (${missing.joinToString { it.name }})") {
+                mutate { l -> l.addAll(0, missing) }
+                missing.forEach { pushAsync(it, false, false) }
                 applyChange()
                 recreate()
             }.also { styleSecondary(it) })
         }
-        status = label("", 12f, primary)
-        mine.addView(status)
-        root.addView(mine)
+        msg = label("", 12f, primary)
+        lib.addView(msg)
+        root.addView(lib)
+
+        // 구글시트 공유
+        val cloud = card()
+        cloud.addView(title("구글시트로 캐릭터 공유"))
+        cloud.addView(label("연결하면 누가 들어와도 같은 캐릭터가 보이고, 누구나 추가·이름 바꾸기·사진 바꾸기·삭제를 할 수 있어요. 설정 방법은 저장소의 google/SETUP.md에 있어요.", 12f, sub))
+        val urlInput = EditText(this).apply {
+            setText(s.cloudUrl)
+            hint = "https://script.google.com/macros/s/…/exec"
+            textSize = 13f
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        }
+        cloud.addView(urlInput)
+        val connected = s.cloudUrl.isNotBlank()
+        val cloudMsg = label(if (connected) "연결됨 · 1분마다 자동으로 맞춰요" else "연결 안 됨 · 지금은 이 폰에만 저장돼요", 12f, primary)
+        if (!connected) {
+            cloud.addView(button("연결하기") {
+                val u = urlInput.text.toString().trim()
+                if (!Regex("^https://script\\.google\\.com/.+/exec$").matches(u)) {
+                    cloudMsg.text = "주소가 올바르지 않아요. https://script.google.com/macros/s/…/exec 모양이어야 해요."
+                    return@button
+                }
+                cloudMsg.text = "연결하는 중…"
+                val app = applicationContext
+                Thread {
+                    val ok = Cloud.reachable(u)
+                    if (ok) { s.cloudUrl = u; Cloud.sync(app) }
+                    runOnUiThread {
+                        if (ok) { applyChange(); recreate() }
+                        else cloudMsg.text = "연결하지 못했어요. 주소와 배포 설정(액세스: 모든 사용자)을 확인해 주세요."
+                    }
+                }.start()
+            })
+        } else {
+            cloud.addView(button("지금 동기화") {
+                cloudMsg.text = "동기화하는 중…"
+                val app = applicationContext
+                Thread {
+                    val ok = Cloud.reachable(s.cloudUrl)
+                    val changed = ok && Cloud.sync(app)
+                    runOnUiThread {
+                        if (!ok) cloudMsg.text = "서버에 연결하지 못했어요."
+                        else { if (changed) applyChange(); recreate() }
+                    }
+                }.start()
+            }.also { styleSecondary(it) })
+            cloud.addView(button("연결 끊기") {
+                s.cloudUrl = ""
+                recreate()
+            }.also { styleSecondary(it) })
+        }
+        cloud.addView(cloudMsg)
+        root.addView(cloud)
+
+        // 꾸미기
+        val look = card()
+        look.addView(title("꾸미기"))
+        look.addView(seekRow("크기", 60, 160, s.sizeDp, { "${it}dp" }) { s.sizeDp = it; applyChange() })
+        look.addView(seekRow("투명도", 30, 100, s.opacity, { "${it}%" }) { s.opacity = it; applyChange() })
+        look.addView(segmented("움직임", listOf("차분", "보통", "활발"), s.motion) { s.motion = it; applyChange() })
+        look.addView(button("위치 처음으로 되돌리기") { s.resetPos(); applyChange() }.also { styleSecondary(it) })
+        root.addView(look)
 
         // 근무 시간
         val work = card()
@@ -168,12 +236,124 @@ class SettingsActivity : Activity() {
         })
     }
 
+    // ---------- 캐릭터 관리 ----------
+
     private fun applyChange() = PetService.reload(this)
 
-    private var status: TextView? = null
-    private val REQ_PICK = 42
+    /** 공유 서버로 올리기 (연결 안 했으면 아무 일도 안 한다) */
+    private fun pushAsync(ch: Chara, withImg: Boolean, withOrig: Boolean) {
+        val app = applicationContext
+        val copy = ch.copy()
+        Thread { try { Cloud.pushChar(app, copy, withImg, withOrig) } catch (_: Exception) {} }.start()
+    }
 
-    private fun pickImage() {
+    private fun mutate(block: (MutableList<Chara>) -> Unit) {
+        val l = s.chars.toMutableList()
+        block(l)
+        s.chars = l
+    }
+
+    private fun charRow(ch: Chara): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.parseColor("#F7F5FB"), 16)
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            }
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val ready = ch.kind != "custom" || CustomChar.sprite(ch.id) != null
+        if (ready) {
+            val v = PetView(this, ch, dp(50), false)
+            v.captionsOn = false
+            top.addView(v)
+        } else {
+            top.addView(TextView(this).apply { text = "?"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(sub) },
+                LinearLayout.LayoutParams(dp(75), dp(89)))
+        }
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), 0, dp(6), 0) }
+        names.addView(TextView(this).apply {
+            text = "${ch.name}  ✎"
+            textSize = 16f
+            setTextColor(ink)
+            typeface = Typeface.DEFAULT_BOLD
+            setOnClickListener { rename(ch) }
+        })
+        names.addView(TextView(this).apply {
+            text = if (ch.kind == "custom") "내 사진 캐릭터" else "기본 캐릭터"
+            textSize = 12f
+            setTextColor(sub)
+        })
+        top.addView(names, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(Switch(this).apply {
+            isChecked = ch.show
+            setOnCheckedChangeListener { _, v -> mutate { l -> l.firstOrNull { it.id == ch.id }?.show = v }; applyChange() }
+        })
+        box.addView(top)
+
+        if (ch.kind == "custom") {
+            box.addView(switchRow("배경 자동 제거", ch.removeBg) { v ->
+                mutate { l -> l.firstOrNull { it.id == ch.id }?.removeBg = v }
+                rebuild(ch.id)
+            })
+            if (ch.removeBg) {
+                box.addView(seekRow("제거 강도", 1, 100, ch.strength, { "$it" }) { v ->
+                    mutate { l -> l.firstOrNull { it.id == ch.id }?.strength = v }
+                    rebuild(ch.id)
+                })
+            }
+        }
+
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+        btns.addView(smallBtn(if (ch.kind == "custom") "사진 바꾸기" else "사진으로 바꾸기") { pickFor(ch.id) },
+            LinearLayout.LayoutParams(0, dp(40), 1f))
+        btns.addView(smallBtn("삭제") { confirmDelete(ch) },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(8) })
+        box.addView(btns)
+        return box
+    }
+
+    private fun rename(ch: Chara) {
+        val input = EditText(this).apply {
+            setText(ch.name)
+            setSelection(text.length)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("이름 바꾸기")
+            .setView(input)
+            .setPositiveButton("확인") { _, _ ->
+                val n = input.text.toString().trim().take(12)
+                if (n.isNotEmpty()) {
+                    mutate { l -> l.firstOrNull { it.id == ch.id }?.name = n }
+                    s.chars.firstOrNull { it.id == ch.id }?.let { pushAsync(it, false, false) }
+                    recreate()
+                }
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun confirmDelete(ch: Chara) {
+        AlertDialog.Builder(this)
+            .setTitle("${ch.name}을(를) 지울까요?")
+            .setMessage(if (ch.kind == "custom") "올려 둔 사진도 함께 지워져요." else "나중에 '기본 캐릭터 되돌리기'로 다시 만날 수 있어요.")
+            .setPositiveButton("지우기") { _, _ ->
+                mutate { l -> l.removeAll { it.id == ch.id } }
+                CustomChar.delete(this, ch.id)
+                val app = applicationContext
+                Thread { Cloud.pushRemove(app, ch.id) }.start()
+                applyChange()
+                recreate()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun pickFor(target: String?) {
+        pickTarget = target
         val i = Intent(Intent.ACTION_GET_CONTENT).apply {
             type = "image/*"
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -186,100 +366,52 @@ class SettingsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_PICK || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        status?.text = "사진을 분석하는 중…"
+        val target = pickTarget
+        val id = target ?: ("c" + System.currentTimeMillis())
+        val existing = s.chars.firstOrNull { it.id == id }
+        val removeBg = existing?.removeBg ?: true
+        val strength = existing?.strength ?: 35
+        msg?.text = "사진을 분석하는 중…"
         Thread {
-            val ok = CustomChar.importUri(this, uri) &&
-                CustomChar.process(this, s.customRemoveBg, s.customStrength)
+            val ok = CustomChar.importUri(this, id, uri) && CustomChar.process(this, id, removeBg, strength)
             runOnUiThread {
                 if (ok) {
-                    s.showCustom = true
+                    mutate { l ->
+                        val e = l.firstOrNull { it.id == id }
+                        if (e != null) {
+                            e.kind = "custom"
+                            e.show = true
+                        } else {
+                            val n = l.count { it.kind == "custom" } + 1
+                            l.add(Chara(id, "custom", "내 캐릭터 $n"))
+                        }
+                    }
+                    s.chars.firstOrNull { it.id == id }?.let { pushAsync(it, true, true) }
                     applyChange()
-                    Toast.makeText(this, "내 캐릭터가 만들어졌어요!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "캐릭터가 만들어졌어요!", Toast.LENGTH_SHORT).show()
                     recreate()
                 } else {
-                    status?.text = "사진을 읽지 못했어요. 다른 사진으로 해 보세요."
+                    msg?.text = "사진을 읽지 못했어요. 다른 사진으로 해 보세요."
                 }
             }
         }.start()
     }
 
-    /** 배경 제거 설정이 바뀌면 원본으로 다시 만든다 */
-    private fun rebuildCustom() {
-        status?.text = "다시 만드는 중…"
+    /** 배경 제거 설정이 바뀌면 저장된 원본으로 그 캐릭터만 다시 만든다 */
+    private fun rebuild(id: String) {
+        val ch = s.chars.firstOrNull { it.id == id } ?: return
+        msg?.text = "다시 만드는 중…"
         Thread {
-            val ok = CustomChar.process(this, s.customRemoveBg, s.customStrength)
+            Cloud.fetchOrigIfMissing(applicationContext, id)
+            val ok = CustomChar.process(this, id, ch.removeBg, ch.strength)
             runOnUiThread {
-                if (ok) { applyChange(); recreate() } else status?.text = "다시 만들지 못했어요."
+                if (ok) {
+                    pushAsync(ch, true, false)
+                    applyChange()
+                    recreate()
+                } else msg?.text = "다시 만들지 못했어요."
             }
         }.start()
-    }
-
-    /** 캐릭터 고르기 카드: 미리보기가 있는 선택 칸 3개 */
-    private fun tileRow(): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, dp(4))
-        }
-        for (pet in Pet.values()) {
-            val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(4), dp(8), dp(4), dp(8))
-            }
-            val hasImg = pet != Pet.CUSTOM || CustomChar.has(this)
-            fun selected(): Boolean = when (pet) {
-                Pet.CLOUD -> s.showCloud
-                Pet.STAR -> s.showStar
-                Pet.CUSTOM -> s.showCustom && hasImg
-            }
-            fun paint() {
-                val sel = selected()
-                tile.background = GradientDrawable().apply {
-                    setColor(if (sel) Color.parseColor("#EEE8FF") else Color.parseColor("#F7F5FB"))
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(2), if (sel) primary else Color.TRANSPARENT)
-                }
-            }
-            if (hasImg) {
-                val v = PetView(this, pet, dp(58), false)
-                v.captionsOn = false
-                v.touchable = false   // 칸 전체가 클릭을 받도록 미리보기는 터치를 받지 않는다
-                tile.addView(v)
-            } else {
-                tile.addView(TextView(this).apply {
-                    text = "＋"
-                    textSize = 30f
-                    gravity = Gravity.CENTER
-                    setTextColor(primary)
-                }, LinearLayout.LayoutParams(dp(58) * 3 / 2, dp(58) + dp(45)))
-            }
-            tile.addView(TextView(this).apply {
-                text = if (hasImg) pet.label else "사진 추가"
-                textSize = 13f
-                setTextColor(ink)
-                gravity = Gravity.CENTER
-            })
-            paint()
-            tile.setOnClickListener {
-                if (!hasImg) { pickImage(); return@setOnClickListener }
-                val count = (if (s.showCloud) 1 else 0) + (if (s.showStar) 1 else 0) + (if (s.showCustom && CustomChar.has(this)) 1 else 0)
-                if (selected() && count <= 1) {
-                    Toast.makeText(this, "한 명은 꼭 있어야 해요", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                when (pet) {
-                    Pet.CLOUD -> s.showCloud = !s.showCloud
-                    Pet.STAR -> s.showStar = !s.showStar
-                    Pet.CUSTOM -> s.showCustom = !s.showCustom
-                }
-                paint()
-                applyChange()
-            }
-            row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (pet != Pet.CLOUD) leftMargin = dp(6)
-            })
-        }
-        return row
     }
 
     private fun refreshStatus() {
@@ -334,13 +466,23 @@ class SettingsActivity : Activity() {
         textSize = 15f
         background = rounded(primary, 14)
         stateListAnimator = null
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) }
         setOnClickListener { onClick(it) }
+    }
+
+    private fun smallBtn(t: String, onClick: () -> Unit) = TextView(this).apply {
+        text = t
+        gravity = Gravity.CENTER
+        textSize = 14f
+        setTextColor(primary)
+        typeface = Typeface.DEFAULT_BOLD
+        background = rounded(soft, 12)
+        setOnClickListener { onClick() }
     }
 
     private fun styleSecondary(b: Button) {
         b.setTextColor(primary)
-        b.background = rounded(Color.parseColor("#EEE8FF"), 14)
+        b.background = rounded(soft, 14)
     }
 
     private fun switchRow(t: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
@@ -383,7 +525,7 @@ class SettingsActivity : Activity() {
         val btns = ArrayList<TextView>()
         fun paint(sel: Int) {
             btns.forEachIndexed { i, b ->
-                b.background = rounded(if (i == sel) primary else Color.parseColor("#EEE8FF"), 12)
+                b.background = rounded(if (i == sel) primary else soft, 12)
                 b.setTextColor(if (i == sel) Color.WHITE else primary)
             }
         }
@@ -414,7 +556,7 @@ class SettingsActivity : Activity() {
             textSize = 16f
             setTextColor(primary)
             typeface = Typeface.DEFAULT_BOLD
-            background = rounded(Color.parseColor("#EEE8FF"), 12)
+            background = rounded(soft, 12)
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
         v.setOnClickListener {

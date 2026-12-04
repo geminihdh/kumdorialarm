@@ -1,34 +1,59 @@
 package com.mongbyeol.pet
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Calendar
+
+/** 캐릭터 한 명. kind: "cloud"(몽실이) / "star"(별콩이) / "custom"(내 사진) */
+data class Chara(
+    val id: String,
+    var kind: String,
+    var name: String,
+    var show: Boolean = true,
+    var removeBg: Boolean = true,
+    var strength: Int = 35,
+)
+
+fun defaultChars(): List<Chara> = listOf(
+    Chara("cloud", "cloud", "몽실이"),
+    Chara("star", "star", "별콩이"),
+)
 
 /** 앱 설정 저장소 (SharedPreferences) */
 class Settings(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("pet", Context.MODE_PRIVATE)
 
-    var showCloud: Boolean
-        get() = p.getBoolean("showCloud", true)
-        set(v) { p.edit().putBoolean("showCloud", v).apply() }
+    /** 캐릭터 목록 (기본 캐릭터 + 내가 만든 캐릭터). 여러 개 추가·삭제·교체 가능 */
+    var chars: List<Chara>
+        get() {
+            val raw = p.getString("chars", null) ?: return defaultChars()
+            return try {
+                val a = JSONArray(raw)
+                (0 until a.length()).map {
+                    val o = a.getJSONObject(it)
+                    Chara(
+                        o.getString("id"), o.getString("kind"), o.optString("name", "캐릭터"),
+                        o.optBoolean("show", true), o.optBoolean("removeBg", true), o.optInt("strength", 35),
+                    )
+                }
+            } catch (e: Exception) { defaultChars() }
+        }
+        set(v) {
+            val a = JSONArray()
+            for (c in v) a.put(JSONObject().put("id", c.id).put("kind", c.kind).put("name", c.name)
+                .put("show", c.show).put("removeBg", c.removeBg).put("strength", c.strength))
+            p.edit().putString("chars", a.toString()).apply()
+        }
 
-    var showStar: Boolean
-        get() = p.getBoolean("showStar", true)
-        set(v) { p.edit().putBoolean("showStar", v).apply() }
+    /** 구글시트 공유(Apps Script 웹 앱) 주소. 비어 있으면 이 폰에만 저장 */
+    var cloudUrl: String
+        get() = p.getString("cloudUrl", "") ?: ""
+        set(v) { p.edit().putString("cloudUrl", v.trim()).apply() }
 
-    /** 내가 올린 사진으로 만든 캐릭터 표시 */
-    var showCustom: Boolean
-        get() = p.getBoolean("showCustom", false)
-        set(v) { p.edit().putBoolean("showCustom", v).apply() }
-
-    /** 사진 배경 자동 제거 */
-    var customRemoveBg: Boolean
-        get() = p.getBoolean("customRemoveBg", true)
-        set(v) { p.edit().putBoolean("customRemoveBg", v).apply() }
-
-    /** 배경 제거 강도 1~100 */
-    var customStrength: Int
-        get() = p.getInt("customStrength", 35)
-        set(v) { p.edit().putInt("customStrength", v).apply() }
+    /** 공유 서버에서 받아 둔 그림의 버전 */
+    fun imgRev(id: String): Long = p.getLong("rev_$id", 0L)
+    fun setImgRev(id: String, v: Long) { p.edit().putLong("rev_$id", v).apply() }
 
     /** 캐릭터 크기(dp) */
     var sizeDp: Int
@@ -72,14 +97,14 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("startup", false)
         set(v) { p.edit().putBoolean("startup", v).apply() }
 
-    fun posX(pet: Pet): Int = p.getInt("x_${pet.name}", -1)
-    fun posY(pet: Pet): Int = p.getInt("y_${pet.name}", -1)
-    fun savePos(pet: Pet, x: Int, y: Int) {
-        p.edit().putInt("x_${pet.name}", x).putInt("y_${pet.name}", y).apply()
+    fun posX(id: String): Int = p.getInt("x_$id", -1)
+    fun posY(id: String): Int = p.getInt("y_$id", -1)
+    fun savePos(id: String, x: Int, y: Int) {
+        p.edit().putInt("x_$id", x).putInt("y_$id", y).apply()
     }
     fun resetPos() {
         val e = p.edit()
-        for (pet in Pet.values()) { e.remove("x_${pet.name}"); e.remove("y_${pet.name}") }
+        for (k in p.all.keys) if (k.startsWith("x_") || k.startsWith("y_")) e.remove(k)
         e.apply()
     }
 

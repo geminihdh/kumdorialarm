@@ -24,8 +24,8 @@ class PetService : Service() {
 
     private lateinit var wm: WindowManager
     private lateinit var settings: Settings
-    private val views = LinkedHashMap<Pet, PetView>()
-    private val params = HashMap<Pet, WindowManager.LayoutParams>()
+    private val views = LinkedHashMap<String, PetView>()
+    private val params = HashMap<String, WindowManager.LayoutParams>()
     private val handler = Handler(Looper.getMainLooper())
     private var hidden = false
     private var lastActive = SystemClock.uptimeMillis()
@@ -38,11 +38,32 @@ class PetService : Service() {
         }
     }
 
+    private var syncCount = 0
+    private val syncing = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private val ticker = object : Runnable {
         override fun run() {
             tick()
+            if (++syncCount % 4 == 0) syncCloud()   // 15초 x 4 = 1분마다
             handler.postDelayed(this, 15_000)
         }
+    }
+
+    /** 구글시트 공유가 켜져 있으면 다른 사람이 바꾼 캐릭터를 가져와 다시 그린다 */
+    private fun syncCloud() {
+        if (settings.cloudUrl.isBlank() || !syncing.compareAndSet(false, true)) return
+        val app = applicationContext
+        Thread {
+            val changed = try { Cloud.sync(app) } catch (e: Exception) { false }
+            syncing.set(false)
+            if (changed) handler.post {
+                if (!running) return@post
+                settings = Settings(this)
+                buildViews()
+                wasAsleep = null
+                tick()
+            }
+        }.start()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -103,14 +124,12 @@ class PetService : Service() {
         removeViews()
         val density = resources.displayMetrics.density
         val sizePx = (settings.sizeDp * density).toInt()
-        val pets = ArrayList<Pet>()
-        if (settings.showCloud) pets.add(Pet.CLOUD)
-        if (settings.showStar) pets.add(Pet.STAR)
-        CustomChar.load(this)
-        if (settings.showCustom && Painter.custom != null) pets.add(Pet.CUSTOM)
+        val all = settings.chars
+        CustomChar.loadAll(this, all)
+        val pets = all.filter { it.show && (it.kind != "custom" || CustomChar.sprite(it.id) != null) }
         val dm = resources.displayMetrics
-        pets.forEachIndexed { i, pet ->
-            val v = PetView(this, pet, sizePx, true)
+        pets.forEachIndexed { i, ch ->
+            val v = PetView(this, ch, sizePx, true)
             v.amp = when (settings.motion) { 0 -> 0.5f; 2 -> 1.6f; else -> 1f }
             v.captionsOn = settings.captions
             v.alpha = settings.opacity / 100f
@@ -125,8 +144,8 @@ class PetService : Service() {
                 PixelFormat.TRANSLUCENT,
             )
             lp.gravity = Gravity.TOP or Gravity.START
-            val sx = settings.posX(pet)
-            val sy = settings.posY(pet)
+            val sx = settings.posX(ch.id)
+            val sy = settings.posY(ch.id)
             val defX = dm.widthPixels - v.contentW() * (i + 1)
             val defY = dm.heightPixels - v.contentH() - (120 * density).toInt()
             lp.x = clamp(if (sx >= 0) sx else defX, 0, dm.widthPixels - v.contentW())
@@ -136,12 +155,12 @@ class PetService : Service() {
                 lp.y = clamp(lp.y + dy, 0, dm.heightPixels - v.contentH())
                 try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
             }
-            v.onDragEnd = { settings.savePos(pet, lp.x, lp.y) }
+            v.onDragEnd = { settings.savePos(ch.id, lp.x, lp.y) }
             v.onTouched = { lastActive = SystemClock.uptimeMillis() }
             try {
                 wm.addView(v, lp)
-                views[pet] = v
-                params[pet] = lp
+                views[ch.id] = v
+                params[ch.id] = lp
             } catch (_: Exception) {
                 // 다른 앱 위에 표시 권한이 없으면 추가되지 않는다
             }
