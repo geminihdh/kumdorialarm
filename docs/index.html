@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F6F1FF">
+<title>몽실별 펫</title>
+<style>
+  :root { --bg:#F6F1FF; --ink:#3B3355; --sub:#8A82A8; --primary:#7C5CFF; --soft:#EEE8FF; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:18px 14px 40px; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:10px; margin-bottom:12px; }
+  h1 { margin:0; font-size:26px; }
+  .tag { color:var(--sub); font-size:13px; margin-top:2px; }
+  #chip { background:#fff; border-radius:999px; padding:6px 14px; font-size:13px; font-weight:700; color:var(--primary); box-shadow:0 1px 4px rgba(60,40,120,.12); white-space:nowrap; }
+  #stage { position:relative; height:min(62vh,420px); min-height:320px; border-radius:24px; overflow:hidden; touch-action:none;
+           background:linear-gradient(#DCEBFF,#F3E8FF); box-shadow:0 2px 10px rgba(60,40,120,.12); user-select:none; -webkit-user-select:none; }
+  #stage::after { content:""; position:absolute; left:0; right:0; bottom:0; height:14%; background:linear-gradient(rgba(255,255,255,.0),rgba(255,255,255,.55)); pointer-events:none; }
+  #stage canvas { position:absolute; cursor:grab; touch-action:none; }
+  #stage canvas.drag { cursor:grabbing; }
+  .hint { text-align:center; color:var(--sub); font-size:12px; margin:8px 0 16px; }
+  .card { background:#fff; border-radius:20px; padding:16px; margin-bottom:12px; box-shadow:0 2px 8px rgba(60,40,120,.08); }
+  .card h2 { margin:0 0 4px; font-size:16px; }
+  .card p { margin:4px 0; font-size:12px; color:var(--sub); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; font-size:15px; }
+  .row .val { color:var(--primary); font-weight:700; font-size:14px; }
+  input[type=range] { width:100%; accent-color:var(--primary); }
+  input[type=time] { font:inherit; font-weight:700; color:var(--primary); background:var(--soft); border:0; border-radius:12px; padding:8px 12px; }
+  .sw { position:relative; width:46px; height:26px; flex:none; }
+  .sw input { opacity:0; width:100%; height:100%; margin:0; position:absolute; inset:0; z-index:1; cursor:pointer; }
+  .sw span { position:absolute; inset:0; background:#D9D3EA; border-radius:999px; transition:.2s; }
+  .sw span::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.25); }
+  .sw input:checked + span { background:var(--primary); }
+  .sw input:checked + span::after { transform:translateX(20px); }
+  .btn { display:block; width:100%; border:0; background:var(--primary); color:#fff; border-radius:14px; padding:13px; font:inherit; font-weight:700; cursor:pointer; margin-top:8px; text-align:center; }
+  .btn.sec { background:var(--soft); color:var(--primary); }
+  .seg { display:flex; gap:6px; margin-top:6px; }
+  .seg button { flex:1; border:0; border-radius:12px; padding:10px; font:inherit; font-size:14px; background:var(--soft); color:var(--primary); cursor:pointer; }
+  .seg button.on { background:var(--primary); color:#fff; }
+  #tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
+  .tile { border:2px solid transparent; background:#F7F5FB; border-radius:16px; padding:6px 2px 8px; cursor:pointer; text-align:center; font:inherit; color:var(--ink); }
+  .tile.on { background:var(--soft); border-color:var(--primary); }
+  .tile canvas { display:block; margin:0 auto; pointer-events:none; }
+  .tile .plus { display:flex; align-items:center; justify-content:center; font-size:34px; color:var(--primary); }
+  .tile .nm { font-size:13px; margin-top:2px; }
+  #msg { font-size:12px; color:var(--primary); min-height:16px; margin-top:6px; }
+  #file { display:none; }
+  .foot { text-align:center; color:var(--sub); font-size:12px; margin-top:18px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>몽실별 펫</h1><div class="tag">화면 위에서 함께 일하고, 졸고, 놀아주는 작은 친구들</div></div>
+    <div id="chip">…</div>
+  </header>
+
+  <section id="stage" aria-label="캐릭터가 노는 곳"></section>
+  <div class="hint">캐릭터를 끌어서 옮기고, 눌러서 놀아 주세요. 5번 연속으로 누르면 화내요!</div>
+
+  <div class="card">
+    <h2>캐릭터 고르기</h2>
+    <p>눌러서 함께할 친구를 고르세요. 여러 명도 좋아요.</p>
+    <div id="tiles"></div>
+  </div>
+
+  <div class="card">
+    <h2>내 캐릭터 만들기</h2>
+    <p>내 사진이나 그림을 고르면 배경을 지우고 캐릭터로 만들어 줘요. 사진은 이 브라우저 안에서만 처리되고 밖으로 나가지 않아요.</p>
+    <label class="btn" for="file" id="pickBtn">사진 고르기</label>
+    <input type="file" id="file" accept="image/*">
+    <div id="customCtl" hidden>
+      <div class="row"><span>배경 자동 제거</span><label class="sw"><input type="checkbox" id="removeBg"><span></span></label></div>
+      <div id="strWrap">
+        <div class="row" style="padding-bottom:0"><span>제거 강도</span><span class="val" id="strVal"></span></div>
+        <input type="range" id="strength" min="1" max="100">
+        <p>배경이 남으면 강도를 올리고, 캐릭터가 깎이면 내려 보세요.</p>
+      </div>
+      <button class="btn sec" id="delCustom" type="button">내 캐릭터 지우기</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>꾸미기</h2>
+    <div class="row" style="padding-bottom:0"><span>크기</span><span class="val" id="sizeVal"></span></div>
+    <input type="range" id="size" min="60" max="160">
+    <div class="row" style="padding-bottom:0"><span>투명도</span><span class="val" id="opVal"></span></div>
+    <input type="range" id="opacity" min="30" max="100">
+    <div class="row" style="padding-bottom:0"><span>움직임</span></div>
+    <div class="seg" id="motion"><button data-v="0">차분</button><button data-v="1">보통</button><button data-v="2">활발</button></div>
+    <div class="row"><span>말풍선 보이기</span><label class="sw"><input type="checkbox" id="captions"><span></span></label></div>
+    <button class="btn sec" id="resetPos" type="button">위치 처음으로 되돌리기</button>
+  </div>
+
+  <div class="card">
+    <h2>일하는 시간</h2>
+    <p>이 시간 밖에는 쿨쿨 자요.</p>
+    <div class="row"><span>출근</span><input type="time" id="workStart"></div>
+    <div class="row"><span>퇴근</span><input type="time" id="workEnd"></div>
+    <div class="row"><span>주말에는 쉬기</span><label class="sw"><input type="checkbox" id="weekendRest"><span></span></label></div>
+    <div class="row" style="padding-bottom:0"><span>졸기까지 (0=끄기)</span><span class="val" id="idleVal"></span></div>
+    <input type="range" id="idleMin" min="0" max="60">
+    <p>마우스·키보드·화면 터치가 없으면 이 시간 뒤에 졸아요.</p>
+  </div>
+
+  <div class="foot">몽실이와 별콩이는 이 프로젝트용으로 새로 디자인한 오리지널 캐릭터예요.<br>
+  안드로이드 앱 버전에서는 다른 앱 위에도 캐릭터를 띄울 수 있어요.</div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
+
+const DEF = { showCloud:true, showStar:true, showCustom:false, size:96, opacity:100, motion:1,
+  workStart:'09:00', workEnd:'18:00', weekendRest:false, idleMin:10, captions:true,
+  removeBg:true, strength:35, pos:{} };
+const S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(lsGet('mbpet-settings') || '{}')); } catch (e) {}
+if (!S.pos || typeof S.pos !== 'object') S.pos = {};
+const save = () => lsSet('mbpet-settings', JSON.stringify(S));
+
+// ---------- 문구 ----------
+const LINES = {
+  work: ['열심히 일하는 중이에요 ⌨️','조금만 더 하면 끝이에요!','커피 한 잔 어때요? ☕','스트레칭 한번 할까요?','물 마시는 거 잊지 마세요 💧','집중, 집중…!'],
+  tap: ['왜 불렀어요? 😊','폴짝! 신나요!','오늘도 수고했어요!','간지러워요~','같이 힘내요! 💪'],
+  wake: ['으음… 깜짝이야!','zZ… 어, 불렀어요?','조금만 더 잘래요…'],
+  angry: ['자꾸 누르면 화낼 거예요!','그만 눌러요! 😠','이제 정말 화났어요!'],
+  goWork: ['출근했어요! 오늘도 힘내요 🌞','일할 시간이에요!'],
+  goSleep: ['퇴근 시간이에요, 수고했어요 🌙','이제 쉬어도 돼요. 잘 자요~'],
+  nap: ['꾸벅꾸벅… 잠깐 졸아요 😴'],
+};
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+// ---------- 시간 ----------
+const parseClock = s => { const a = String(s).split(':'); return Math.min(23, Math.max(0, +a[0] || 0)) * 60 + Math.min(59, Math.max(0, +a[1] || 0)); };
+function isWork() {
+  const d = new Date();
+  if (S.weekendRest && (d.getDay() === 0 || d.getDay() === 6)) return false;
+  const now = d.getHours() * 60 + d.getMinutes(), a = parseClock(S.workStart), b = parseClock(S.workEnd);
+  return a <= b ? (now >= a && now < b) : (now >= a || now < b);
+}
+
+// ---------- 그리기 도구 ----------
+const INK = '#3B3355';
+function circ(c, x, y, r, col, a = 1) { c.globalAlpha = a; c.fillStyle = col; c.beginPath(); c.arc(x, y, Math.max(0, r), 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
+function oval(c, x1, y1, x2, y2, col) { c.fillStyle = col; c.beginPath(); c.ellipse((x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2, (y2 - y1) / 2, 0, 0, Math.PI * 2); c.fill(); }
+function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+function cloud(c, r, body, out, sw) {
+  const bumps = [[0,.05,1],[-.8,.1,.62],[.8,.1,.62],[-.42,-.62,.66],[.42,-.66,.62]];
+  for (const b of bumps) circ(c, b[0]*r, b[1]*r, b[2]*r + sw, out);
+  for (const b of bumps) circ(c, b[0]*r, b[1]*r, b[2]*r, body);
+  c.globalAlpha = .43; oval(c, -r*.55, r*.35, r*.55, r*.85, '#fff'); c.globalAlpha = 1;
+}
+function star(c, r, body, out, sw) {
+  const big = r * 1.32, pts = [];
+  for (let i = 0; i < 10; i++) { const a = -Math.PI/2 + i*Math.PI/5, rad = i % 2 === 0 ? big : big*.58; pts.push([Math.cos(a)*rad, Math.sin(a)*rad + r*.08]); }
+  const mid = (a, b) => [(a[0]+b[0])/2, (a[1]+b[1])/2], n = pts.length;
+  c.beginPath(); const m0 = mid(pts[n-1], pts[0]); c.moveTo(m0[0], m0[1]);
+  for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i+1) % n]); c.arcTo(pts[i][0], pts[i][1], m[0], m[1], r*.42); }
+  c.closePath(); c.fillStyle = body; c.fill(); c.strokeStyle = out; c.lineWidth = sw*1.4; c.lineJoin = 'round'; c.stroke();
+}
+function face(c, mood, t, r) {
+  const fy = r*.12, er = r*.10, ex = r*.34;
+  c.strokeStyle = INK; c.lineWidth = r*.07; c.lineCap = 'round'; c.lineJoin = 'round';
+  const blink = (t % 3.7) < .12;
+  for (const side of [-1, 1]) {
+    const x = side * ex;
+    if (mood === 'sleep' || (blink && mood === 'work')) { c.beginPath(); c.moveTo(x - er*1.2, fy); c.quadraticCurveTo(x, fy + er*3, x + er*1.2, fy); c.stroke(); }
+    else if (mood === 'jump') { c.beginPath(); c.moveTo(x - er*1.2, fy + er*.6); c.quadraticCurveTo(x, fy - er*3.8, x + er*1.2, fy + er*.6); c.stroke(); }
+    else { circ(c, x, fy, er, INK); circ(c, x - er*.3, fy - er*.3, er*.38, '#fff'); }
+  }
+  if (mood === 'angry') for (const side of [-1, 1]) { c.beginPath(); c.moveTo(side*r*.55, fy - r*.30); c.lineTo(side*r*.16, fy - r*.16); c.stroke(); }
+  const angry = mood === 'angry';
+  circ(c, -r*.64, fy + r*.28, r*.15, angry ? '#FF5A5A' : '#FF9DB7', angry ? .67 : .55);
+  circ(c,  r*.64, fy + r*.28, r*.15, angry ? '#FF5A5A' : '#FF9DB7', angry ? .67 : .55);
+  const my = fy + r*.30;
+  if (mood === 'work') { c.beginPath(); c.moveTo(-r*.14, my); c.quadraticCurveTo(0, my + r*.32, r*.14, my); c.stroke(); }
+  else if (mood === 'jump') oval(c, -r*.13, my - r*.02, r*.13, my + r*.2, '#C94F6D');
+  else if (mood === 'sleep') { c.lineWidth = r*.05; c.beginPath(); c.arc(0, my + r*.03, r*.05, 0, Math.PI*2); c.stroke(); }
+  else { c.beginPath(); c.moveTo(-r*.14, my + r*.06); c.quadraticCurveTo(0, my - r*.26, r*.14, my + r*.06); c.stroke(); }
+}
+function laptop(c, t, r, body, out) {
+  rrect(c, -r*.62, r*.62, r*1.24, r*.5, r*.1); c.fillStyle = '#C7CFDD'; c.fill();
+  c.strokeStyle = '#8D97AD'; c.lineWidth = r*.05; c.stroke();
+  circ(c, 0, r*.87, r*.07, '#fff');
+  for (const side of [-1, 1]) { const bob = Math.sin(t*14 + side)*r*.05; circ(c, side*r*.5, r*.58 + bob, r*.17, out); circ(c, side*r*.5, r*.58 + bob, r*.13, body); }
+}
+function effects(c, mood, t, p, x, y, r, s) {
+  c.textAlign = 'center';
+  if (mood === 'sleep') {
+    c.fillStyle = '#6D63A8';
+    for (let i = 0; i < 3; i++) { const ph = ((t*.6) + i/3) % 1; c.globalAlpha = Math.max(0, 1 - ph); c.font = `bold ${s*(.10 + .08*ph)}px sans-serif`; c.fillText('Z', x + r*(.9 + ph*.7), y - r*(.9 + ph*1.2)); }
+    c.globalAlpha = 1;
+  } else if (mood === 'angry') {
+    for (const side of [-1, 1]) for (let i = 0; i < 2; i++) { const ph = ((t*1.4) + i*.5) % 1; circ(c, x + side*r*.8, y - r*(1.2 + ph*.8), r*.14*(1 - ph), '#fff', (1 - ph)*.9); }
+    c.fillStyle = '#E5484D'; c.font = `bold ${s*.22}px sans-serif`; c.fillText('!', x + r*.95, y - r*1.05);
+  } else if (mood === 'jump') {
+    for (let i = 0; i < 4; i++) { const a = i*Math.PI/2 + Math.PI/4, d = r*(1.5 + p*.5); circ(c, x + Math.cos(a)*d, y + Math.sin(a)*d*.9, r*.08*(1 - p*.5), '#FFC93C', 1 - p); }
+  }
+}
+function drawBuiltin(c, kind, mood, t, p, cx, cy, s, amp) {
+  const r = s*.3; let x = cx, y = cy + r*.1, sx = 1, sy = 1;
+  if (mood === 'work') { y += Math.sin(t*7)*s*.008*amp; sx = 1 + Math.sin(t*3)*.012*amp; }
+  else if (mood === 'sleep') { const b = Math.sin(t*1.8)*.035*amp; sy = 1 + b; sx = 1 - b*.6; y += r*.12; }
+  else if (mood === 'jump') { y -= Math.sin(Math.PI*p)*s*.28*Math.max(.6, amp); const sq = (p < .12 || p > .88) ? .88 : 1.06; sy = sq; sx = 2 - sq; }
+  else if (mood === 'angry') x += Math.sin(t*45)*s*.012;
+  c.save(); c.translate(x, y); c.scale(sx, sy);
+  const isCloud = kind === 'cloud';
+  const body = isCloud ? '#CDE8FF' : '#FFE27A', out = isCloud ? '#7FB2E8' : '#E8B53A', sw = r*.08;
+  if (mood !== 'work') for (const side of [-1, 1]) oval(c, side*r*.42 - r*.2, r*.88, side*r*.42 + r*.2, r*1.12, out);
+  isCloud ? cloud(c, r, body, out, sw) : star(c, r, body, out, sw);
+  if (mood !== 'work') { const ay = mood === 'jump' ? -r*.1 : r*.35; for (const side of [-1, 1]) { const ax = side*r*(isCloud ? 1.12 : 1); circ(c, ax, ay, r*.2, out); circ(c, ax, ay, r*.15, body); } }
+  face(c, mood, t, r);
+  if (mood === 'work') laptop(c, t, r, body, out);
+  c.restore();
+  effects(c, mood, t, p, x, y, r, s);
+}
+
+// ---------- 내 캐릭터 (사진 → 캐릭터) ----------
+const custom = { variants: null, tint: '#CDBFFF', has: false };
+function tinted(src, rgba) {
+  const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+  const c = cv.getContext('2d'); c.drawImage(src, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = rgba; c.fillRect(0, 0, cv.width, cv.height);
+  return cv;
+}
+function setCustomCanvas(cv) {
+  if (!cv) { custom.variants = null; custom.has = false; return; }
+  custom.variants = { normal: cv, red: tinted(cv, 'rgba(255,60,60,.35)'), sleep: tinted(cv, 'rgba(40,40,90,.16)') };
+  custom.has = true;
+  // 대표 색: 불투명한 부분의 평균을 흰색과 섞는다
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) if (d[i+3] > 200) { r += d[i]; g += d[i+1]; b += d[i+2]; n++; }
+  if (n) { const m = v => Math.round(v / n * .65 + 255 * .35); custom.tint = `rgb(${m(r)},${m(g)},${m(b)})`; }
+}
+function drawCustom(c, mood, t, p, cx, cy, s, amp) {
+  const v = custom.variants; if (!v) return;
+  const img = mood === 'angry' ? v.red : mood === 'sleep' ? v.sleep : v.normal;
+  const box = s*.95, sc = Math.min(box/img.width, box/img.height), dw = img.width*sc, dh = img.height*sc, r = s*.3, baseY = cy + s*.46;
+  let dx = 0, dy = 0, sx = 1, sy = 1, rot = 0;
+  if (mood === 'work') { dy = Math.sin(t*7)*s*.01*amp; sx = 1 + Math.sin(t*3)*.012*amp; }
+  else if (mood === 'sleep') { const b = Math.sin(t*1.8)*.035*amp; sy = .94 + b; sx = 1.03 - b*.6; rot = Math.sin(t*.9)*5*amp + 6; }
+  else if (mood === 'jump') { dy = -Math.sin(Math.PI*p)*s*.28*Math.max(.6, amp); const sq = (p < .12 || p > .88) ? .88 : 1.06; sy = sq; sx = 2 - sq; }
+  else if (mood === 'angry') dx = Math.sin(t*45)*s*.012;
+  c.save(); c.translate(cx + dx, baseY + dy); c.rotate(rot*Math.PI/180); c.scale(sx, sy);
+  c.drawImage(img, -dw/2, -dh, dw, dh);
+  if (mood === 'work') { c.translate(0, -r); laptop(c, t, r, '#fff', custom.tint); }
+  c.restore();
+  effects(c, mood, t, p, cx + dx, baseY + dy - dh*.55, Math.max(r, dh*.3), s);
+}
+function drawAny(c, kind, mood, t, p, cx, cy, s, amp) { kind === 'custom' ? drawCustom(c, mood, t, p, cx, cy, s, amp) : drawBuiltin(c, kind, mood, t, p, cx, cy, s, amp); }
+
+// 사진 분석: 이미지 → 배경 제거 → 잘라내기
+function loadImage(src) { return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }); }
+function fitCanvas(src, max) {
+  const m = Math.max(src.width, src.height), sc = m > max ? max / m : 1;
+  const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(src.width*sc)); cv.height = Math.max(1, Math.round(src.height*sc));
+  cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height); return cv;
+}
+function removeBackground(d, w, h, strength) {
+  const ci = [0, (w-1), (h-1)*w, h*w-1].map(i => i*4);
+  const br = ci.reduce((a, i) => a + d[i], 0)/4, bg = ci.reduce((a, i) => a + d[i+1], 0)/4, bb = ci.reduce((a, i) => a + d[i+2], 0)/4;
+  const th = Math.pow(Math.min(100, Math.max(1, strength))*2.2, 2);
+  const near = i => { const dr = d[i*4]-br, dg = d[i*4+1]-bg, db = d[i*4+2]-bb; return dr*dr + dg*dg + db*db <= th; };
+  const removed = new Uint8Array(w*h), q = new Int32Array(w*h); let head = 0, tail = 0;
+  const push = i => { if (!removed[i] && near(i)) { removed[i] = 1; q[tail++] = i; } };
+  for (let x = 0; x < w; x++) { push(x); push((h-1)*w + x); }
+  for (let y = 0; y < h; y++) { push(y*w); push(y*w + w - 1); }
+  while (head < tail) { const i = q[head++], x = i % w, y = (i / w) | 0; if (x > 0) push(i-1); if (x < w-1) push(i+1); if (y > 0) push(i-w); if (y < h-1) push(i+w); }
+  const edge = [];
+  for (let i = 0; i < w*h; i++) { if (removed[i]) continue; const x = i % w, y = (i / w) | 0;
+    if ((x > 0 && removed[i-1]) || (x < w-1 && removed[i+1]) || (y > 0 && removed[i-w]) || (y < h-1 && removed[i+w])) edge.push(i); }
+  for (let i = 0; i < w*h; i++) if (removed[i]) d[i*4+3] = 0;
+  for (const i of edge) d[i*4+3] = 160;
+}
+async function buildCustomFromOriginal() {
+  const o = lsGet('mbpet-orig'); if (!o) return false;
+  const im = await loadImage(o), src = fitCanvas(im, 640), w = src.width, h = src.height;
+  const c = src.getContext('2d'), img = c.getImageData(0, 0, w, h), d = img.data;
+  const corners = [0, w-1, (h-1)*w, h*w-1].map(i => d[i*4+3]);
+  const already = corners.filter(a => a < 200).length >= 3;
+  if (S.removeBg && !already) removeBackground(d, w, h, S.strength);
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y*w + x)*4 + 3] > 24) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  if (maxX < minX || maxY < minY) { minX = 0; minY = 0; maxX = w-1; maxY = h-1; }
+  const px = Math.floor((maxX-minX)*.02) + 1, py = Math.floor((maxY-minY)*.02) + 1;
+  minX = Math.max(0, minX-px); minY = Math.max(0, minY-py); maxX = Math.min(w-1, maxX+px); maxY = Math.min(h-1, maxY+py);
+  c.putImageData(img, 0, 0);
+  const crop = document.createElement('canvas'); crop.width = maxX-minX+1; crop.height = maxY-minY+1;
+  crop.getContext('2d').drawImage(src, minX, minY, crop.width, crop.height, 0, 0, crop.width, crop.height);
+  const out = fitCanvas(crop, 512);
+  setCustomCanvas(out);
+  lsSet('mbpet-custom', out.toDataURL('image/png'));
+  return true;
+}
+async function restoreCustom() {
+  const u = lsGet('mbpet-custom'); if (!u) { setCustomCanvas(null); return; }
+  try { const im = await loadImage(u); const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0); setCustomCanvas(cv); }
+  catch (e) { setCustomCanvas(null); }
+}
+
+// ---------- 캐릭터 객체 ----------
+const LABEL = { cloud: '몽실이', star: '별콩이', custom: '내 캐릭터' };
+const stage = $('#stage');
+let pets = [], lastActive = Date.now(), lastChatter = Date.now(), wasAsleep = null;
+
+class Pet {
+  constructor(kind, interactive, size, parent) {
+    this.kind = kind; this.interactive = interactive; this.t0 = performance.now();
+    this.jumpAt = -1e5; this.angryAt = -1e5; this.taps = []; this.cap = null; this.capUntil = 0; this.asleep = false; this.x = 0; this.y = 0;
+    this.cv = document.createElement('canvas'); this.c = this.cv.getContext('2d'); parent.appendChild(this.cv);
+    this.resize(size);
+    if (interactive) this.bind();
+  }
+  resize(size) {
+    this.size = size; this.w = Math.round(size*1.5); this.bh = Math.round(size*.78); this.h = size + this.bh;
+    this.dpr = window.devicePixelRatio || 1; this.cv.width = this.w*this.dpr; this.cv.height = this.h*this.dpr;
+    this.cv.style.width = this.w + 'px'; this.cv.style.height = this.h + 'px';
+  }
+  place() {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    this.x = Math.min(Math.max(0, this.x), Math.max(0, W - this.w)); this.y = Math.min(Math.max(0, this.y), Math.max(0, H - this.h));
+    this.cv.style.left = this.x + 'px'; this.cv.style.top = this.y + 'px';
+  }
+  say(msg, ms = 3500) { if (!S.captions) return; this.cap = msg; this.capUntil = performance.now() + ms; }
+  remove() { this.cv.remove(); }
+  bind() {
+    let down = null, moved = false;
+    this.cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, px: this.x, py: this.y }; moved = false; this.cv.setPointerCapture(e.pointerId); e.preventDefault(); });
+    this.cv.addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (!moved && Math.hypot(dx, dy) > 6) { moved = true; this.cv.classList.add('drag'); }
+      if (moved) { this.x = down.px + dx; this.y = down.py + dy; this.place(); }
+    });
+    const up = () => {
+      if (!down) return; this.cv.classList.remove('drag');
+      if (moved) { S.pos[this.kind] = { x: this.x, y: this.y }; save(); } else this.tap();
+      down = null;
+    };
+    this.cv.addEventListener('pointerup', up); this.cv.addEventListener('pointercancel', up);
+  }
+  tap() {
+    const now = performance.now(); this.taps.push(now); this.taps = this.taps.filter(t => now - t <= 2500);
+    if (this.taps.length >= 5) { this.angryAt = now; this.taps = []; this.say(pick(LINES.angry), 2500); }
+    else { this.jumpAt = now; this.say(pick(this.asleep ? LINES.wake : LINES.tap)); }
+    lastActive = Date.now();
+  }
+  render(now) {
+    const c = this.c; c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.clearRect(0, 0, this.w, this.h);
+    const t = (now - this.t0)/1000; let mood = this.asleep ? 'sleep' : 'work', p = 0;
+    if (now - this.angryAt < 2500) { mood = 'angry'; p = (now - this.angryAt)/2500; }
+    else if (now - this.jumpAt < 900) { mood = 'jump'; p = (now - this.jumpAt)/900; }
+    drawAny(c, this.kind, mood, t, p, this.w/2, this.bh + this.size*.5, this.size, [.5, 1, 1.6][S.motion] || 1);
+    if (this.cap && S.captions && now < this.capUntil) this.bubble(c, now);
+  }
+  bubble(c, now) {
+    const s = this.size, left = this.capUntil - now, alpha = left < 400 ? left/400 : 1, padX = s*.10, padY = s*.07, tailH = s*.09, fs = s*.13;
+    c.font = `bold ${fs}px sans-serif`; c.textAlign = 'left';
+    const maxW = this.w - s*.3 - padX*2, lines = []; let cur = '';
+    for (const ch of this.cap) { if (c.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch.trim() ? ch : ''; } else cur += ch; }
+    if (cur) lines.push(cur);
+    if (lines.length > 3) { lines.length = 3; lines[2] = lines[2].slice(0, -1) + '…'; }
+    const tw = Math.max(...lines.map(l => c.measureText(l).width)), w = tw + padX*2, lh = fs*1.25, h = lines.length*lh + padY*2;
+    const bottom = Math.max(h, this.bh - tailH), top = bottom - h, lx = (this.w - w)/2;
+    c.globalAlpha = alpha; c.fillStyle = '#fff'; c.strokeStyle = this.kind === 'custom' ? custom.tint : '#CDBFFF'; c.lineWidth = 3;
+    rrect(c, lx, top, w, h, s*.12); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(this.w/2 - tailH, bottom - 1); c.lineTo(this.w/2, bottom + tailH); c.lineTo(this.w/2 + tailH, bottom - 1); c.closePath(); c.fillStyle = '#fff'; c.fill();
+    c.fillStyle = INK; c.textBaseline = 'top'; lines.forEach((l, i) => c.fillText(l, lx + padX, top + padY + i*lh)); c.textBaseline = 'alphabetic';
+    c.globalAlpha = 1;
+  }
+}
+
+function activeKinds() { const k = []; if (S.showCloud) k.push('cloud'); if (S.showStar) k.push('star'); if (S.showCustom && custom.has) k.push('custom'); return k; }
+function rebuildStage() {
+  pets.forEach(p => p.remove()); pets = [];
+  const W = stage.clientWidth, H = stage.clientHeight, kinds = activeKinds();
+  kinds.forEach((kind, i) => {
+    const p = new Pet(kind, true, S.size, stage), sp = S.pos[kind];
+    p.x = sp ? sp.x : W - p.w*(i + 1) - 8; p.y = sp ? sp.y : H - p.h - 14;
+    p.cv.style.opacity = S.opacity/100; p.place(); pets.push(p);
+  });
+  wasAsleep = null; tick();
+}
+
+// ---------- 미리보기 칸 ----------
+let previews = [];
+function rebuildTiles() {
+  previews = []; const box = $('#tiles'); box.innerHTML = '';
+  for (const kind of ['cloud', 'star', 'custom']) {
+    const t = document.createElement('button'); t.type = 'button'; t.className = 'tile';
+    const has = kind !== 'custom' || custom.has;
+    const sel = () => kind === 'cloud' ? S.showCloud : kind === 'star' ? S.showStar : (S.showCustom && custom.has);
+    if (has) { const p = new Pet(kind, false, 58, t); previews.push(p); const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = LABEL[kind]; t.appendChild(nm); }
+    else { t.innerHTML = '<div class="plus" style="height:103px">＋</div><div class="nm">사진 추가</div>'; }
+    if (sel()) t.classList.add('on');
+    t.onclick = () => {
+      if (!has) { $('#file').click(); return; }
+      const count = activeKinds().length;
+      if (sel() && count <= 1) { say('한 명은 꼭 있어야 해요'); return; }
+      if (kind === 'cloud') S.showCloud = !S.showCloud; else if (kind === 'star') S.showStar = !S.showStar; else S.showCustom = !S.showCustom;
+      save(); t.classList.toggle('on', sel()); rebuildStage();
+    };
+    box.appendChild(t);
+  }
+}
+function say(m) { $('#msg').textContent = m; clearTimeout(say.t); say.t = setTimeout(() => { if ($('#msg').textContent === m) $('#msg').textContent = ''; }, 3500); }
+
+// ---------- 근무/졸음 ----------
+function tick() {
+  const work = isWork(), idle = S.idleMin > 0 && Date.now() - lastActive > S.idleMin*60000, asleep = !work || idle;
+  pets.forEach(p => p.asleep = asleep);
+  if (wasAsleep !== null && wasAsleep !== asleep && pets[0]) pets[0].say(pick(!asleep ? LINES.goWork : !work ? LINES.goSleep : LINES.nap), 4500);
+  else if (!asleep && S.captions && pets.length && Date.now() - lastChatter > 90000) { lastChatter = Date.now(); pick(pets).say(pick(LINES.work)); }
+  wasAsleep = asleep;
+  $('#chip').textContent = asleep ? (work ? '😴 졸고 있어요' : '🌙 쉬는 중') : '⌨️ 일하는 중';
+}
+setInterval(tick, 15000);
+['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, () => {
+  const wasIdle = S.idleMin > 0 && Date.now() - lastActive > S.idleMin*60000; lastActive = Date.now(); if (wasIdle) tick();
+}, { passive: true }));
+
+// ---------- 화면 갱신 루프 ----------
+let lastFrame = 0;
+function loop(now) {
+  if (now - lastFrame > 30) { lastFrame = now; pets.forEach(p => p.render(now)); previews.forEach(p => p.render(now)); }
+  requestAnimationFrame(loop);
+}
+addEventListener('resize', () => pets.forEach(p => p.place()));
+
+// ---------- 설정 화면 연결 ----------
+function syncUI() {
+  $('#size').value = S.size; $('#sizeVal').textContent = S.size + 'px';
+  $('#opacity').value = S.opacity; $('#opVal').textContent = S.opacity + '%';
+  [...$('#motion').children].forEach(b => b.classList.toggle('on', +b.dataset.v === S.motion));
+  $('#captions').checked = S.captions; $('#weekendRest').checked = S.weekendRest;
+  $('#workStart').value = S.workStart; $('#workEnd').value = S.workEnd;
+  $('#idleMin').value = S.idleMin; $('#idleVal').textContent = S.idleMin ? S.idleMin + '분' : '끔';
+  $('#removeBg').checked = S.removeBg; $('#strength').value = S.strength; $('#strVal').textContent = S.strength;
+  $('#strWrap').hidden = !S.removeBg;
+  const hasOrig = !!lsGet('mbpet-orig'); $('#customCtl').hidden = !hasOrig;
+  $('#pickBtn').textContent = custom.has ? '다른 사진으로 바꾸기' : '사진 고르기';
+}
+function bind() {
+  $('#size').oninput = e => { S.size = +e.target.value; $('#sizeVal').textContent = S.size + 'px'; };
+  $('#size').onchange = () => { save(); rebuildStage(); };
+  $('#opacity').oninput = e => { S.opacity = +e.target.value; $('#opVal').textContent = S.opacity + '%'; pets.forEach(p => p.cv.style.opacity = S.opacity/100); save(); };
+  $('#motion').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.motion = +b.dataset.v; save(); syncUI(); };
+  $('#captions').onchange = e => { S.captions = e.target.checked; save(); };
+  $('#weekendRest').onchange = e => { S.weekendRest = e.target.checked; save(); tick(); };
+  $('#workStart').onchange = e => { S.workStart = e.target.value || '09:00'; save(); tick(); };
+  $('#workEnd').onchange = e => { S.workEnd = e.target.value || '18:00'; save(); tick(); };
+  $('#idleMin').oninput = e => { S.idleMin = +e.target.value; $('#idleVal').textContent = S.idleMin ? S.idleMin + '분' : '끔'; save(); tick(); };
+  $('#resetPos').onclick = () => { S.pos = {}; save(); rebuildStage(); };
+  $('#removeBg').onchange = async e => { S.removeBg = e.target.checked; save(); await rebuildFromOriginal(); };
+  $('#strength').oninput = e => { S.strength = +e.target.value; $('#strVal').textContent = S.strength; };
+  $('#strength').onchange = async () => { save(); await rebuildFromOriginal(); };
+  $('#delCustom').onclick = () => { lsDel('mbpet-orig'); lsDel('mbpet-custom'); setCustomCanvas(null); S.showCustom = false; save(); refreshAll(); say('내 캐릭터를 지웠어요'); };
+  $('#file').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    say('사진을 분석하는 중…');
+    try {
+      const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+      const im = await loadImage(url), cv = fitCanvas(im, 640);
+      if (!lsSet('mbpet-orig', cv.toDataURL('image/png'))) say('저장 공간이 부족해서 이번에만 쓸 수 있어요');
+      if (!(await buildCustomFromOriginal())) throw new Error('fail');
+      S.showCustom = true; save(); refreshAll(); say('내 캐릭터가 만들어졌어요!');
+    } catch (err) { say('사진을 읽지 못했어요. 다른 사진으로 해 보세요.'); }
+  };
+}
+async function rebuildFromOriginal() { say('다시 만드는 중…'); try { await buildCustomFromOriginal(); refreshAll(); say('다시 만들었어요'); } catch (e) { say('다시 만들지 못했어요'); } }
+function refreshAll() { syncUI(); rebuildTiles(); rebuildStage(); }
+
+(async () => {
+  await restoreCustom();
+  if (S.showCustom && !custom.has) S.showCustom = false;
+  bind(); syncUI(); rebuildTiles(); rebuildStage(); requestAnimationFrame(loop);
+})();
+})();
+</script>
+</body>
+</html>
